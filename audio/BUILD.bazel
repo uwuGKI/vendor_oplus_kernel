@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: GPL-2.0
+
+load("//build/kernel/kleaf:kernel.bzl", "kernel_module")
+
+package(default_visibility = ["//visibility:public"])
+
+kernel_module(
+    name = "oplus_audio_modules",
+    srcs = glob(["Kbuild", "Makefile", "**/*.c", "**/*.h"]) + [
+        "//vendor/qcom/opensource/platform-drivers:peripherals_compat_sources",
+        "//vendor/qcom/opensource/platform-drivers:shared_compat_sources",
+    ],
+    outs = [
+        "oplus_audio_aw882xx.ko",
+        "oplus_audio_extend.ko",
+        "oplus_audio_tfa98xx_v6.ko",
+    ],
+    kernel_build = "//device/oneplus/aston:aston_kernel",
+    makefile = ["Makefile"],
+    deps = [
+        "//vendor/oplus/kernel/core:oplus_core_modules",
+        "//vendor/qcom/opensource/audio-kernel:audio_modules",
+        "//vendor/qcom/opensource/platform-drivers:platform_modules",
+    ],
+)

@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: GPL-2.0
+
+load("//build/kernel/kleaf:kernel.bzl", "kernel_module")
+
+package(default_visibility = ["//visibility:public"])
+
+kernel_module(
+    name = "oplus_input_modules",
+    srcs = glob(["Kbuild", "Makefile", "**/*.c", "**/*.h"]) + [
+        "//vendor/qcom/opensource/platform-drivers:peripherals_compat_sources",
+        "//vendor/qcom/opensource/platform-drivers:shared_compat_sources",
+    ],
+    outs = [
+        "oplus_ak09970.ko",
+        "oplus_bsp_ist_down.ko",
+        "oplus_bsp_ist_up.ko",
+        "oplus_bsp_mxm_down.ko",
+        "oplus_bsp_mxm_up.ko",
+        "oplus_bsp_tri_key.ko",
+    ],
+    kernel_build = "//device/oneplus/aston:aston_kernel",
+    makefile = ["Makefile"],
+    deps = [
+        "//vendor/oplus/kernel/core:oplus_core_modules",
+        "//vendor/qcom/opensource/platform-drivers:platform_modules",
+    ],
+)

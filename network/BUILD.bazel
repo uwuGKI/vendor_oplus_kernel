@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: GPL-2.0
+
+load("//build/kernel/kleaf:kernel.bzl", "kernel_module")
+
+package(default_visibility = ["//visibility:public"])
+
+kernel_module(
+    name = "oplus_network_modules",
+    srcs = glob(["Kbuild", "Makefile", "**/*.c", "**/*.h"], allow_empty = True) + [
+        "//vendor/qcom/opensource/platform-drivers:peripherals_compat_sources",
+        "//vendor/qcom/opensource/platform-drivers:shared_compat_sources",
+    ],
+    outs = [
+        "oem_qmi_client.ko",
+        "oplus_bsp_rfcablemonitor.ko",
+        "oplus_gpio.ko",
+        "sim_detect.ko",
+    ],
+    kernel_build = "//device/oneplus/aston:aston_kernel",
+    makefile = ["Makefile"],
+    deps = [
+        "//vendor/oplus/kernel/core:oplus_core_modules",
+        "//vendor/qcom/opensource/platform-drivers:platform_modules",
+    ],
+)

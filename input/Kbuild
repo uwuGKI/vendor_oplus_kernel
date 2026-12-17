@@ -1,0 +1,73 @@
+KBUILD_EXTRA_SYMBOLS += $(wildcard $(obj)/../core/*Module.symvers) $(wildcard $(obj)/../../../qcom/opensource/platform-drivers/*Module.symvers)
+# SPDX-License-Identifier: GPL-2.0
+PD_ROOT := $(abspath $(src)/../../../qcom/opensource/platform-drivers)
+LINUXINCLUDE := -I$(PD_ROOT)/include/peripherals_compat \
+                -I$(PD_ROOT)/include/shared_compat/gunyah_override_inc \
+                -I$(PD_ROOT)/include/shared_compat/gunyah_override_inc/uapi \
+                $(LINUXINCLUDE)
+
+ccflags-y += -include $(PD_ROOT)/include/shared_compat/k618_compat.h \
+             -include $(PD_ROOT)/include/peripherals_compat/peripherals_extra_compat.h \
+             -I$(PD_ROOT)/include/shared_compat/include \
+             -I$(PD_ROOT)/include/shared_compat/include/uapi \
+             -I$(PD_ROOT)/include/shared_compat/arch_arm64_include \
+             -DCONFIG_OPLUS_SYSTEM_KERNEL=1 -DCONFIG_OPLUS_SYSTEM_KERNEL_QCOM=1 \
+             -DOPLUS_FEATURE_CHG_BASIC=1 -DOPLUS_CHG_KO_BUILD=1 -DCONFIG_OPLUS_CHG_MODULE=1 \
+             -DCONFIG_OPLUS_CHG_V2_MODULE=1 -DCONFIG_OPLUS_UFCS_CLASS_MODULE=1 \
+             -DCONFIG_OPLUS_SM8550_CHARGER=1 -DCONFIG_OPLUS_CHIP_SOC_NODE=1 \
+             -DCONFIG_OPLUS_SHIP_MODE_SUPPORT=1 -DCONFIG_OPLUS_SMART_CHARGER_SUPPORT=1 \
+             -DCONFIG_OPLUS_CHG_DRM_PANEL_NOTIFY=1 -DCONFIG_OPLUS_CALL_MODE_SUPPORT=1 \
+             -DCONFIG_OPLUS_CHECK_CHARGERID_VOLT=1 -DCONFIG_OPLUS_CHG_DYNAMIC_CONFIG=1 \
+             -DCONFIG_OPLUS_SMART_CHARGE=1 -DCONFIG_OPLUS_ADSP_SM8450_CHARGER=1 \
+             -DCONFIG_OPLUS_CHG_VOOCPHY=1 -DCONFIG_OPLUS_CHG_AP_VOOCPHY=1 \
+             -DCONFIG_OPLUS_CHG_VOOCPHY_CHGLIB=1 -DCONFIG_OPLUS_VOOCPHY_SC8517=1 \
+             -DCONFIG_OPLUS_VOOCPHY_MAX77939=1 -DCONFIG_OPLUS_AUDIO_SWITCH_GLINK=1 \
+             -DCONFIG_OPLUS_UFCS_SC2201=1 -DCONFIG_OPLUS_UFCS_MASTER_NU2112A=1 \
+             -DCONFIG_OPLUS_UFCS_SLAVE_NU2112A=1 -DCONFIG_OPLUS_TPS6128XD_CHARGER=1 \
+             -DCONFIG_OPLUS_CHG_MMS_DEBUG=1 -DCONFIG_OPLUS_CHG_IC_DEBUG=1 \
+             -DCONFIG_QTI_PMIC_GLINK_MODULE=1 -DCONFIG_QCOM_FSA4480_I2C_MODULE=1 \
+             -DCONFIG_QCOM_WCD_USBSS_I2C_MODULE=1 -DCONFIG_QTI_BATTERY_CHARGER=1 \
+             -DOPLUS_FEATURE_DISPLAY=1 -DCONFIG_OPLUS_TRIKEY_MAIN_MODULE=1 \
+             -DCONFIG_OPLUS_TRIKEY_HALL_MODULE=1 -DCONFIG_MXM_UP_MODULE=1 \
+             -DCONFIG_MXM_DOWN_MODULE=1 -DCONFIG_IST_UP_MODULE=1 -DCONFIG_IST_DOWN_MODULE=1 \
+             -DCONFIG_UFF_FINGERPRINT_MODULE=1 -DCONFIG_UFF_FINGERPRINT_QCOM=1 \
+             -DCONFIG_OPLUS_FINGERPRINT_GKI_ENABLE=1 -DQCOM_PLATFORM=1 \
+             -DCONFIG_HAPTIC_FEEDBACK_MODULE=1 -DCONFIG_AW8697_HAPTIC_MODULE=1 \
+             -DCONFIG_NXP_NFC_I2C=1 -DCONFIG_OPLUS_NFC_MODULE=1 \
+             -DCONFIG_OPLUS_SENSOR_CONSUMER_IR_CORE_MODULE=1 -DCONFIG_OPLUS_SENSOR_CONSUMER_IR_QC_MODULE=1 \
+             -DCONFIG_OPLUS_FEATURE_SENSOR_CFG_MODULE=1 -DCONFIG_OPLUS_SENSOR_FB_QC_MODULE=1 \
+             -DCONFIG_OPLUS_SENSOR_DRM_PANEL_NOTIFY_MODULE=1 -DCONFIG_SSC_INTERACTIVE_MODULE=1 \
+             -DCONFIG_HORAE_THERMAL_SHELL_MODULE=1 -DCONFIG_SIM_DETECT_MODULE=1 \
+             -DCONFIG_OEM_QMI_MODULE=1 -DCONFIG_OPLUS_GPIO_MODULE=1 \
+             -DCONFIG_OPLUS_RF_CABLE_MONITOR_MODULE=1 \
+             -Wframe-larger-than=8192 \
+             -fno-sanitize=array-bounds -fno-sanitize=local-bounds -Wno-array-bounds \
+             -Wno-macro-redefined -Wno-missing-prototypes -Wno-unused-function -Wno-unused-variable \
+             -Wno-unused-but-set-variable -Wno-unused-but-set-parameter -Wno-implicit-fallthrough \
+             -Wno-format -Wno-enum-conversion -Wno-cast-function-type-strict \
+             -Wno-incompatible-pointer-types-discards-qualifiers \
+             -Wno-parentheses -Wno-sometimes-uninitialized -Wno-tautological-constant-out-of-range-compare
+
+obj-m += oplus_bsp_tri_key.o
+oplus_bsp_tri_key-y := tri_state_key/oplus_tri_key.o tri_state_key/tri_key_exception.o tri_state_key/tri_key_healthinfo.o tri_state_key/tri_key_common_api.o
+$(foreach o,$(oplus_bsp_tri_key-y),$(eval CFLAGS_$(o) += -I$(src)/tri_state_key))
+
+obj-m += oplus_ak09970.o
+oplus_ak09970-y := tri_state_key/digital_hall_ic/oplus_ak09970.o
+CFLAGS_tri_state_key/digital_hall_ic/oplus_ak09970.o += -I$(src)/tri_state_key -I$(src)/tri_state_key/digital_hall_ic
+
+obj-m += oplus_bsp_mxm_up.o
+oplus_bsp_mxm_up-y := tri_state_key/hall_ic/hall_mxm1120_up.o
+CFLAGS_tri_state_key/hall_ic/hall_mxm1120_up.o += -I$(src)/tri_state_key -I$(src)/tri_state_key/hall_ic
+
+obj-m += oplus_bsp_mxm_down.o
+oplus_bsp_mxm_down-y := tri_state_key/hall_ic/hall_mxm1120_down.o
+CFLAGS_tri_state_key/hall_ic/hall_mxm1120_down.o += -I$(src)/tri_state_key -I$(src)/tri_state_key/hall_ic
+
+obj-m += oplus_bsp_ist_up.o
+oplus_bsp_ist_up-y := tri_state_key/ist_hall_ic/hall_ist8801_up.o
+CFLAGS_tri_state_key/ist_hall_ic/hall_ist8801_up.o += -I$(src)/tri_state_key -I$(src)/tri_state_key/ist_hall_ic
+
+obj-m += oplus_bsp_ist_down.o
+oplus_bsp_ist_down-y := tri_state_key/ist_hall_ic/hall_ist8801_down.o
+CFLAGS_tri_state_key/ist_hall_ic/hall_ist8801_down.o += -I$(src)/tri_state_key -I$(src)/tri_state_key/ist_hall_ic

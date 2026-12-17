@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: GPL-2.0
+
+load("//build/kernel/kleaf:kernel.bzl", "ddk_module")
+
+package(default_visibility = ["//visibility:public"])
+
+filegroup(
+    name = "tp_notify_headers",
+    srcs = glob(["touchpanel/oplus_touchscreen_v2/touchpanel_notify/**/*.h"]),
+)
+
+_COMMON_COPTS = [
+    "-Wno-missing-prototypes",
+    "-Wno-unused-function",
+    "-Wno-unused-variable",
+    "-Wno-unused-but-set-variable",
+    "-Wno-format",
+]
+
+ddk_module(
+    name = "synaptics_tcm2",
+    srcs = [
+        "touchpanel/synaptics_hbp/aston_oplus_tp_shim.c",
+        "touchpanel/synaptics_hbp/syna_tcm2.c",
+        "touchpanel/synaptics_hbp/syna_tcm2_platform_spi.c",
+        "touchpanel/synaptics_hbp/syna_tcm2_sysfs.c",
+        "touchpanel/synaptics_hbp/syna_tcm2_testing.c",
+        "touchpanel/synaptics_hbp/synaptics_common.c",
+        "touchpanel/synaptics_hbp/tcm/synaptics_touchcom_core_v1.c",
+        "touchpanel/synaptics_hbp/tcm/synaptics_touchcom_core_v2.c",
+        "touchpanel/synaptics_hbp/tcm/synaptics_touchcom_func_base.c",
+        "touchpanel/synaptics_hbp/tcm/synaptics_touchcom_func_reflash.c",
+        "touchpanel/synaptics_hbp/tcm/synaptics_touchcom_func_romboot.c",
+        "touchpanel/synaptics_hbp/tcm/synaptics_touchcom_func_touch.c",
+        "touchpanel/synaptics_hbp/touch_comon_api/touch_comon_api.c",
+        "touchpanel/synaptics_hbp/touchpanel_autotest/touchpanel_autotest.c",
+        "touchpanel/synaptics_hbp/touchpanel_healthinfo/touchpanel_exception.c",
+        "touchpanel/synaptics_hbp/touchpanel_healthinfo/touchpanel_healthinfo.c",
+        "touchpanel/synaptics_hbp/touchpanel_proc.c",
+    ],
+    out = "synaptics_tcm2.ko",
+    hdrs = glob([
+        "touchpanel/**/*.h",
+    ]),
+    copts = _COMMON_COPTS + [
+        "-DCONFIG_TOUCHSCREEN_SYNA_TCM2=1",
+        "-Wframe-larger-than=8192",
+        "-Wno-enum-conversion",
+        "-Wno-strict-prototypes",
+        "-Wno-incompatible-pointer-types-discards-qualifiers",
+        "-include",
+        "linux/qcom_compat_618.h",
+    ],
+    includes = [
+        "touchpanel/synaptics_hbp",
+        "touchpanel/synaptics_hbp/tcm",
+    ],
+    kernel_build = "//device/oneplus/aston:aston_kernel",
+    deps = ["//vendor/qcom/opensource/platform-drivers:kalama_compat_headers"],
+)

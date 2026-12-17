@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: GPL-2.0
+
+load("//build/kernel/kleaf:kernel.bzl", "kernel_module")
+
+package(default_visibility = ["//visibility:public"])
+
+kernel_module(
+    name = "oplus_nfc_modules",
+    srcs = glob(["Kbuild", "Makefile", "**/*.c", "**/*.h"]) + [
+        "//vendor/qcom/opensource/platform-drivers:peripherals_compat_sources",
+        "//vendor/qcom/opensource/platform-drivers:shared_compat_sources",
+        "//vendor/qcom/opensource/securemsm-kernel:smcinvoke_headers",
+    ],
+    outs = [
+        "nxp-nci.ko",
+        "oplus_nfc.ko",
+    ],
+    kernel_build = "//device/oneplus/aston:aston_kernel",
+    makefile = ["Makefile"],
+    deps = [
+        "//vendor/oplus/kernel/core:oplus_core_modules",
+        "//vendor/qcom/opensource/platform-drivers:platform_modules",
+        "//vendor/qcom/opensource/securemsm-kernel:smcinvoke_dlkm",
+    ],
+)

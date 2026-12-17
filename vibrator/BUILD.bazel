@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: GPL-2.0
+
+load("//build/kernel/kleaf:kernel.bzl", "kernel_module")
+
+package(default_visibility = ["//visibility:public"])
+
+filegroup(
+    name = "vibrator_headers",
+    srcs = glob(["oplus_vibrator/*.h"]),
+)
+
+kernel_module(
+    name = "oplus_vibrator_modules",
+    srcs = glob(["Kbuild", "Makefile", "**/*.c", "**/*.h"]) + [
+        "//vendor/qcom/opensource/platform-drivers:peripherals_compat_sources",
+        "//vendor/qcom/opensource/platform-drivers:shared_compat_sources",
+    ],
+    outs = [
+        "aw8697.ko",
+        "haptic_feedback.ko",
+    ],
+    kernel_build = "//device/oneplus/aston:aston_kernel",
+    makefile = ["Makefile"],
+    deps = [
+        "//vendor/oplus/kernel/core:oplus_core_modules",
+        "//vendor/qcom/opensource/platform-drivers:platform_modules",
+    ],
+)

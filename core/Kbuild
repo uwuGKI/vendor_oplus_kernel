@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: GPL-2.0
+PD_ROOT := $(abspath $(src)/../../../qcom/opensource/platform-drivers)
+KBUILD_EXTRA_SYMBOLS += $(wildcard $(obj)/../*Module.symvers) $(wildcard $(obj)/../../../qcom/opensource/platform-drivers/*Module.symvers)
+ccflags-y += -include $(PD_ROOT)/include/shared_compat/k618_compat.h \
+             -I$(PD_ROOT)/include/shared_compat/include \
+             -I$(PD_ROOT)/include/shared_compat/include/uapi \
+             -I$(PD_ROOT)/include/shared_compat/arch_arm64_include \
+             -fno-sanitize=array-bounds -fno-sanitize=local-bounds \
+             -Wno-array-bounds -Wno-macro-redefined -Wno-missing-prototypes \
+             -Wno-unused-function -Wno-unused-variable -Wno-unused-but-set-variable \
+             -Wno-unused-but-set-parameter -Wno-implicit-fallthrough -Wno-format \
+             -Wno-enum-conversion -Wno-cast-function-type-strict -Wno-incompatible-pointer-types-discards-qualifiers
+
+obj-m += buildvariant.o
+buildvariant-y := oplus_buildvariant/buildvariant.o
+CFLAGS_oplus_buildvariant/buildvariant.o += -I$(src)/oplus_buildvariant
+
+obj-m += oplusboot.o
+oplusboot-y := oplus_oplusboot/oplusboot.o
+CFLAGS_oplus_oplusboot/oplusboot.o += -I$(src)/oplus_oplusboot
+
+obj-m += oplus_ftm_mode.o
+oplus_ftm_mode-y := oplus_ftm_mode/oplus_ftm_mode.o
+CFLAGS_oplus_ftm_mode/oplus_ftm_mode.o += -I$(src)/oplus_ftm_mode
+
+obj-m += oplus_project.o
+oplus_project-y := oplus_project/oplus_project.o
+CFLAGS_oplus_project/oplus_project.o += -I$(src)/oplus_project -DCONFIG_OPLUS_SYSTEM_KERNEL_QCOM=1
+
+obj-m += device_info.o
+device_info-y := oplus_device_info/device_info.o
+CFLAGS_oplus_device_info/device_info.o += -I$(src)/oplus_device_info -DASTON_CLOUD_DEVINFO
+
+obj-m += oplus_bsp_fw_update.o
+oplus_bsp_fw_update-y := oplus_fw_update/kernelFwUpdate.o
+CFLAGS_oplus_fw_update/kernelFwUpdate.o += -I$(src)/oplus_fw_update
+
+obj-m += olc.o
+olc-y := oplus_olc/olc_main.o oplus_olc/olc_debug.o
+CFLAGS_oplus_olc/olc_main.o += -I$(src)/oplus_olc
+CFLAGS_oplus_olc/olc_debug.o += -I$(src)/oplus_olc
+
+obj-m += kernel_fb.o
+kernel_fb-y := oplus_kernel_fb/kernel_fb.o
+CFLAGS_oplus_kernel_fb/kernel_fb.o += -I$(src)/oplus_kernel_fb
