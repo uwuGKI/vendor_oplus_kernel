@@ -1,3 +1,4 @@
+#include "../aston_mainline_bus.h"
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (C) 2018-2020 Oplus. All rights reserved.
@@ -1783,13 +1784,16 @@ static int zy0603_protect_check(struct oplus_chg_ic_dev *ic_dev)
 
 	if (ic_dev == NULL) {
 		chg_err("ic_dev is NULL");
-		return false;
+		return -ENODEV;
 	}
 	chip = oplus_chg_ic_get_drvdata(ic_dev);
-	/*printk(KERN_ERR "[%s] v12 unseal start\n", __func__);*/
-	if (!chip || (chip && !chip->batt_zy0603) || (chip && chip->afi_count == 0)) {
-		printk(KERN_ERR "[%s] return for %s\n", __func__, !chip ? "guage is null" : "is not zy0603 gauge");
-		return -1;
+	if (!chip)
+		return -ENODEV;
+	if (!chip->batt_zy0603)
+		return -ENOTSUPP;
+	if (!chip->afi_count) {
+		chg_err("ZY0603 protection check missing AFI data\n");
+		return -ENODATA;
 	}
 
 	/*printk(KERN_ERR "[%s] ssdf and pf disable = %d\n", __func__, gauge_ic->disabled);*/
@@ -3883,6 +3887,11 @@ try:
 		if (device_type == DEVICE_TYPE_NFG8011B)
 			chip->batt_nfg8011b = true;
 	}
+
+	if (chip->batt_nfg8011b && device_type != DEVICE_TYPE_NFG8011B &&
+	    device_type != DEVICE_TYPE_BQ27541)
+		chip->gauge_type_error = true;
+
 	chg_info("device_type : 0x%04x\n", device_type);
 }
 
@@ -3956,7 +3965,7 @@ device_type_set:
 	    device_type == DEVICE_TYPE_ZY0603 || chip->batt_nfg8011b) {
 		chip->cmd_addr.reg_ai = BQ28Z610_REG_TI;
 	}
-	oplus_set_fg_device_type(chip->device_type);
+	aston_mainline_set_fg_type(chip->device_type);
 	bq27541_soc_centi_init(chip);
 	dev_err(chip->dev,
 		"DEVICE_TYPE is 0x%02X, FIRMWARE_VERSION is 0x%02X  batt_zy0603 = %d\n",
@@ -7283,7 +7292,12 @@ static bool bq27541_sha256_hmac_result_check(struct chip_bq27541 *chip)
 		ret =  false;
 	} else {
 		chg_info("gauge authenticate succeed\n");
-		ret = true;
+		if (chip->gauge_type_error) {
+			chg_err("gauge_type_error\n");
+			ret = false;
+		} else {
+			ret = true;
+		}
 	}
 
 	return ret;
@@ -10083,10 +10097,16 @@ static void *oplus_chg_get_func(struct oplus_chg_ic_dev *ic_dev,
 		func = OPLUS_CHG_IC_FUNC_CHECK(OPLUS_IC_FUNC_GAUGE_SET_BCC_PARMS,
 					       bq28z610_set_bcc_debug_parameters);
 		break;
-	case OPLUS_IC_FUNC_GAUGE_SET_PROTECT_CHECK:
+	case OPLUS_IC_FUNC_GAUGE_SET_PROTECT_CHECK: {
+		struct chip_bq27541 *chip = oplus_chg_ic_get_drvdata(ic_dev);
+
+		/* The shared driver also binds gauges without the ZY0603 AFI protocol. */
+		if (chip && !chip->batt_zy0603)
+			return NULL;
 		func = OPLUS_CHG_IC_FUNC_CHECK(OPLUS_IC_FUNC_GAUGE_SET_PROTECT_CHECK,
 					       zy0603_protect_check);
 		break;
+	}
 	case OPLUS_IC_FUNC_GAUGE_SET_SILI_SPARE_POWER:
 		func = OPLUS_CHG_IC_FUNC_CHECK(OPLUS_IC_FUNC_GAUGE_SET_SILI_SPARE_POWER,
 					       oplus_gauge_set_spare_power_enable);
@@ -10570,8 +10590,8 @@ rerun:
 	chg_info("register %s\n", fg_ic->dev->of_node->name);
 
 #ifndef CONFIG_OPLUS_CHARGER_MTK
-	oplus_vooc_get_fastchg_started_pfunc(&oplus_vooc_get_fastchg_started);
-	oplus_vooc_get_fastchg_ing_pfunc(&oplus_vooc_get_fastchg_ing);
+	aston_mainline_fastchg_started(&oplus_vooc_get_fastchg_started);
+	aston_mainline_fastchg_ing(&oplus_vooc_get_fastchg_ing);
 #endif
 
 	oplus_bq27541_init(fg_ic->ic_dev);
@@ -10676,3 +10696,5 @@ oplus_chg_module_register(bq27541_driver);
 
 MODULE_DESCRIPTION("Driver for bq27541 charger chip");
 MODULE_LICENSE("GPL v2");
+
+MODULE_IMPORT_NS("DMA_BUF");

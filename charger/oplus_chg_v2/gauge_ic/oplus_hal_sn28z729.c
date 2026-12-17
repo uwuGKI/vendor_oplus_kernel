@@ -4565,3 +4565,5 @@ oplus_chg_module_register(sn28z729_driver);
 
 MODULE_DESCRIPTION("Driver for sn28z729 charger chip");
 MODULE_LICENSE("GPL v2");
+
+MODULE_IMPORT_NS("DMA_BUF");

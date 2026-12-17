@@ -1554,7 +1554,7 @@ static __init int oplus_mms_class_init(void)
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 3, 0))
 	oplus_mms_class = class_create("oplus_mms");
 #else
-	oplus_mms_class = class_create(THIS_MODULE, "oplus_mms");
+	oplus_mms_class = class_create("oplus_mms");
 #endif
 
 	if (IS_ERR(oplus_mms_class))

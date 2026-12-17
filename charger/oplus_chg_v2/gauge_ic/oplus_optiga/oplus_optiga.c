@@ -743,3 +743,5 @@ oplus_chg_module_register(oplus_optiga_driver);
 MODULE_DESCRIPTION("oplus optiga driver");
 MODULE_LICENSE("GPL v2");
 MODULE_ALIAS("platform:oplus-optiga");
+
+MODULE_IMPORT_NS("DMA_BUF");

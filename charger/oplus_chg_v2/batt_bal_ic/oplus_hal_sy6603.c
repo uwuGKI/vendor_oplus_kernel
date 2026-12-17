@@ -1678,3 +1678,5 @@ static __exit void sy6603_driver_exit(void)
 oplus_chg_module_register(sy6603_driver);
 MODULE_DESCRIPTION("Oplus sy6603 driver");
 MODULE_LICENSE("GPL v2");
+
+MODULE_IMPORT_NS("DMA_BUF");

@@ -1,3 +1,4 @@
+#include <linux/platform_device.h>
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (C) 2025-2025 Oplus. All rights reserved.

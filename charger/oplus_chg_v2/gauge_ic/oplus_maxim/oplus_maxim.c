@@ -743,3 +743,5 @@ oplus_chg_module_register(oplus_maxim_driver);
 MODULE_DESCRIPTION("oplus maxim driver");
 MODULE_LICENSE("GPL v2");
 MODULE_ALIAS("platform:oplus-maxim");
+
+MODULE_IMPORT_NS("DMA_BUF");

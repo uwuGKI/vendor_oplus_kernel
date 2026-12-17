@@ -1,3 +1,4 @@
+#include <linux/platform_device.h>
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (C) 2020-2020 Oplus. All rights reserved.
@@ -15349,8 +15350,7 @@ static int oplus_chg_wls_driver_probe(struct platform_device *pdev)
 	wls_dev->batt_charge_enable = true;
 	wls_dev->ploss_interval_jiffies = jiffies;
 
-	hrtimer_init(&wls_dev->wls_status.wls_adapter_curve_timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
-	wls_dev->wls_status.wls_adapter_curve_timer.function = &wls_adapter_curve_timer_callback;
+	hrtimer_setup(&wls_dev->wls_status.wls_adapter_curve_timer, &wls_adapter_curve_timer_callback, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
 	wls_dev->wls_status.wls_adapter_curve_gear_cnt = 0;
 
 #ifndef CONFIG_DISABLE_OPLUS_FUNCTION

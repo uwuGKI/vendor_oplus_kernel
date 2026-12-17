@@ -268,7 +268,7 @@ int ufcs_timer_init(struct ufcs_class *class)
 	}
 
 	for (i = 0; i < TIMER_MAX; i++) {
-		hrtimer_init(&class->timer[i], CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+		hrtimer_setup(&class->timer[i], NULL, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
 		class->timeout_event[i] = NULL;
 	}
 

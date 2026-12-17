@@ -1,3 +1,4 @@
+#include <linux/platform_device.h>
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (C) 2023-2023 Oplus. All rights reserved.
@@ -12,9 +13,8 @@
 #include <linux/of_platform.h>
 #include <linux/iio/consumer.h>
 #include <linux/of.h>
-#include <linux/of_gpio.h>
+#include <linux/gpio/consumer.h>
 #include <linux/mutex.h>
-#include <linux/gpio.h>
 #include <linux/errno.h>
 #include <linux/delay.h>
 #include <linux/regmap.h>
@@ -49,9 +49,6 @@ struct oplus_dpdm_switch_ic {
 	struct device *dev;
 	struct oplus_chg_ic_dev *ic_dev;
 
-	int switch_ctrl_gpio;
-	int dpdm_switch1_gpio;
-	int dpdm_switch2_gpio;
 	struct pinctrl_state *gpio_switch_ctrl_ap;
 	struct pinctrl_state *gpio_switch_ctrl_vooc;
 	struct pinctrl_state *gpio_switch_ctrl_ufcs;
@@ -347,144 +344,79 @@ struct oplus_chg_ic_virq oplus_dpdm_switch_virq_table[] = {
 	{ .virq_id = OPLUS_IC_VIRQ_OFFLINE },
 };
 
+static int oplus_dpdm_lookup_state(struct oplus_dpdm_switch_ic *chip, const char *name,
+				   struct pinctrl_state **state)
+{
+	*state = pinctrl_lookup_state(chip->pinctrl, name);
+	if (IS_ERR(*state))
+		return dev_err_probe(chip->dev, PTR_ERR(*state), "get %s pin state\n", name);
+	return 0;
+}
+
 static int oplus_dpdm_switch_hw_init(struct oplus_dpdm_switch_ic *chip)
 {
-	struct device_node *node = chip->dev->of_node;
+	struct device *dev = chip->dev;
+	struct gpio_desc *ctrl, *switch1, *switch2;
 	int rc;
 
-	chip->pinctrl = devm_pinctrl_get(chip->dev);
-
-	chip->use_audio_switch = of_property_read_bool(node, "oplus,use_audio_switch");
-	chg_info("use_audio_switch = %d\n", chip->use_audio_switch);
-
-	if (!chip->use_audio_switch) {
-		if (IS_ERR_OR_NULL(chip->pinctrl)) {
-			chg_err("get pinctrl is null\n");
-			return -ENODEV;
-		}
-		chip->switch_ctrl_gpio =
-			of_get_named_gpio(node, "oplus,switch_ctrl-gpio", 0);
-		if (!gpio_is_valid(chip->switch_ctrl_gpio)) {
-			chg_err("Couldn't read oplus,switch_ctrl-gpio, %d\n",
-				chip->switch_ctrl_gpio);
-			return -ENODEV;
-		}
-
-		rc = gpio_request(chip->switch_ctrl_gpio, "switch_ctrl-gpio");
-		if (rc != 0) {
-			chg_err("unable to request switch_ctrl-gpio:%d\n",
-				chip->switch_ctrl_gpio);
-			return rc;
-		}
-
-		chip->gpio_switch_ctrl_ap =
-			pinctrl_lookup_state(chip->pinctrl, "switch_ctrl_ap");
-		if (IS_ERR_OR_NULL(chip->gpio_switch_ctrl_ap)) {
-			chg_err("get switch_ctrl_ap fail\n");
-			rc = -EINVAL;
-			goto free_switch_ctrl_gpio;
-		}
-		chip->gpio_switch_ctrl_vooc =
-			pinctrl_lookup_state(chip->pinctrl, "switch_ctrl_vooc");
-		if (IS_ERR_OR_NULL(chip->gpio_switch_ctrl_vooc)) {
-			chg_err("get switch_ctrl_vooc fail\n");
-			rc = -EINVAL;
-			goto free_switch_ctrl_gpio;
-		}
-		chip->gpio_switch_ctrl_ufcs =
-			pinctrl_lookup_state(chip->pinctrl, "switch_ctrl_ufcs");
-		if (IS_ERR_OR_NULL(chip->gpio_switch_ctrl_ufcs)) {
-			chg_err("get switch_ctrl_ufcs fail\n");
-			rc = -EINVAL;
-			goto free_switch_ctrl_gpio;
-		}
-		rc = pinctrl_select_state(chip->pinctrl,
-			chip->gpio_switch_ctrl_ap);
-		if (rc < 0) {
-			chg_err("set gpio switch_ctrl_ap error, rc=%d\n", rc);
-			goto free_switch_ctrl_gpio;
-		}
-	} else {
+	chip->use_audio_switch = of_property_read_bool(dev->of_node, "oplus,use_audio_switch");
+	chip->pinctrl = devm_pinctrl_get(dev);
+	if (IS_ERR(chip->pinctrl)) {
+		rc = PTR_ERR(chip->pinctrl);
+		if (!chip->use_audio_switch || rc != -ENODEV)
+			return dev_err_probe(dev, rc, "get DPDM pinctrl\n");
 		audio_switch_init();
-		if (IS_ERR_OR_NULL(chip->pinctrl)) {
-			chg_info("but use audio switch, maybe not use pinctrl\n");
-			return 0;
-		}
-		/*TODO: need to check the default AUIDIO SWITCH state is DPDM and set to DPDM state.*/
-	}
-
-	chip->dpdm_switch1_gpio =
-		of_get_named_gpio(node, "oplus,dpdm_switch1-gpio", 0);
-	if (!gpio_is_valid(chip->dpdm_switch1_gpio)) {
-		chg_err("Couldn't read oplus,dpdm_switch1-gpio, %d\n",
-			chip->dpdm_switch1_gpio);
-	} else {
-		rc = gpio_request(chip->dpdm_switch1_gpio, "dpdm_switch1-gpio");
-		if (rc != 0) {
-			chg_err("unable to request dpdm_switch1-gpio:%d\n",
-				chip->dpdm_switch1_gpio);
-			goto free_switch_ctrl_gpio;
-		}
-	}
-	chip->dpdm_switch2_gpio =
-		of_get_named_gpio(node, "oplus,dpdm_switch2-gpio", 0);
-	if (!gpio_is_valid(chip->dpdm_switch2_gpio)) {
-		chg_info("Couldn't read oplus,dpdm_switch2-gpio, %d\n",
-			chip->dpdm_switch2_gpio);
-	} else {
-		rc = gpio_request(chip->dpdm_switch2_gpio,
-				"dpdm_switch2-gpio");
-		if (rc != 0) {
-			chg_err("unable to request dpdm_switch2-gpio:%d\n",
-				chip->dpdm_switch2_gpio);
-			goto free_dpdm_switch1_gpio;
-		}
-	}
-	if (!gpio_is_valid(chip->dpdm_switch1_gpio) && !gpio_is_valid(chip->dpdm_switch2_gpio)) {
-		chg_info("dpdm_switch1 or dpdm_switch2 is null, maybe not use pinctrl\n");
 		return 0;
 	}
-	chip->gpio_dpdm_switch_ap =
-		pinctrl_lookup_state(chip->pinctrl, "dpdm_switch_ap");
-	if (IS_ERR_OR_NULL(chip->gpio_dpdm_switch_ap)) {
-		chg_err("get dpdm_switch_ap fail\n");
-		rc = -EINVAL;
-		goto free_dpdm_switch2_gpio;
-	}
-	chip->gpio_dpdm_switch_vooc =
-		pinctrl_lookup_state(chip->pinctrl, "dpdm_switch_vooc");
-	if (IS_ERR_OR_NULL(chip->gpio_dpdm_switch_vooc)) {
-		chg_err("get dpdm_switch_vooc fail\n");
-		rc = -EINVAL;
-		goto free_dpdm_switch2_gpio;
-	}
-	chip->gpio_dpdm_switch_ufcs =
-		pinctrl_lookup_state(chip->pinctrl, "dpdm_switch_ufcs");
-	if (IS_ERR_OR_NULL(chip->gpio_dpdm_switch_ufcs)) {
-		chg_err("get dpdm_switch_ufcs fail\n");
-		rc = -EINVAL;
-		goto free_dpdm_switch2_gpio;
-	}
-	rc = pinctrl_select_state(chip->pinctrl,
-		chip->gpio_dpdm_switch_ap);
-	if (rc < 0) {
-		chg_err("set gpio dpdm_switch_ap error, rc=%d\n", rc);
-		goto free_dpdm_switch2_gpio;
+
+	/* Keep the boot pin levels until all required GPIO providers are ready. */
+	if (!chip->use_audio_switch) {
+		ctrl = devm_gpiod_get(dev, "oplus,switch_ctrl", GPIOD_ASIS);
+		if (IS_ERR(ctrl))
+			return dev_err_probe(dev, PTR_ERR(ctrl), "get switch_ctrl GPIO\n");
+
+		rc = oplus_dpdm_lookup_state(chip, "switch_ctrl_ap", &chip->gpio_switch_ctrl_ap);
+		if (rc)
+			return rc;
+		rc = oplus_dpdm_lookup_state(chip, "switch_ctrl_vooc", &chip->gpio_switch_ctrl_vooc);
+		if (rc)
+			return rc;
+		rc = oplus_dpdm_lookup_state(chip, "switch_ctrl_ufcs", &chip->gpio_switch_ctrl_ufcs);
+		if (rc)
+			return rc;
+	} else {
+		audio_switch_init();
 	}
 
+	switch1 = devm_gpiod_get_optional(dev, "oplus,dpdm_switch1", GPIOD_ASIS);
+	if (IS_ERR(switch1))
+		return dev_err_probe(dev, PTR_ERR(switch1), "get dpdm_switch1 GPIO\n");
+	switch2 = devm_gpiod_get_optional(dev, "oplus,dpdm_switch2", GPIOD_ASIS);
+	if (IS_ERR(switch2))
+		return dev_err_probe(dev, PTR_ERR(switch2), "get dpdm_switch2 GPIO\n");
+
+	if (!chip->use_audio_switch) {
+		rc = pinctrl_select_state(chip->pinctrl, chip->gpio_switch_ctrl_ap);
+		if (rc)
+			return dev_err_probe(dev, rc, "select switch_ctrl_ap\n");
+	}
+	if (!switch1 && !switch2)
+		return 0;
+
+	rc = oplus_dpdm_lookup_state(chip, "dpdm_switch_ap", &chip->gpio_dpdm_switch_ap);
+	if (rc)
+		return rc;
+	rc = oplus_dpdm_lookup_state(chip, "dpdm_switch_vooc", &chip->gpio_dpdm_switch_vooc);
+	if (rc)
+		return rc;
+	rc = oplus_dpdm_lookup_state(chip, "dpdm_switch_ufcs", &chip->gpio_dpdm_switch_ufcs);
+	if (rc)
+		return rc;
+
+	rc = pinctrl_select_state(chip->pinctrl, chip->gpio_dpdm_switch_ap);
+	if (rc)
+		return dev_err_probe(dev, rc, "select dpdm_switch_ap\n");
 	return 0;
-
-free_dpdm_switch2_gpio:
-	if (gpio_is_valid(chip->dpdm_switch1_gpio))
-		gpio_free(chip->dpdm_switch1_gpio);
-free_dpdm_switch1_gpio:
-	if (gpio_is_valid(chip->dpdm_switch1_gpio))
-		gpio_free(chip->dpdm_switch1_gpio);
-free_switch_ctrl_gpio:
-	if (gpio_is_valid(chip->switch_ctrl_gpio))
-		gpio_free(chip->switch_ctrl_gpio);
-
-	return rc;
 }
 
 static int oplus_virtual_dpdm_switch_probe(struct platform_device *pdev)
@@ -535,18 +467,14 @@ static int oplus_virtual_dpdm_switch_probe(struct platform_device *pdev)
 	if (!chip->ic_dev) {
 		rc = -ENODEV;
 		chg_err("register %s error\n", node->name);
-		goto reg_ic_err;
+		goto hw_init_err;
 	}
 	oplus_dpdm_switch_init(chip->ic_dev);
 
 	chg_info("probe success\n");
 	return 0;
 
-reg_ic_err:
-	if (gpio_is_valid(chip->switch_ctrl_gpio))
-		gpio_free(chip->switch_ctrl_gpio);
 hw_init_err:
-	devm_kfree(&pdev->dev, chip);
 	platform_set_drvdata(pdev, NULL);
 
 	chg_err("probe error\n");
@@ -573,9 +501,6 @@ static int oplus_virtual_dpdm_switch_remove(struct platform_device *pdev)
 		oplus_dpdm_switch_exit(chip->ic_dev);
 
 	devm_oplus_chg_ic_unregister(&pdev->dev, chip->ic_dev);
-	if (gpio_is_valid(chip->switch_ctrl_gpio))
-		gpio_free(chip->switch_ctrl_gpio);
-	devm_kfree(&pdev->dev, chip);
 	platform_set_drvdata(pdev, NULL);
 
 #if (LINUX_VERSION_CODE < KERNEL_VERSION(6, 12, 0))

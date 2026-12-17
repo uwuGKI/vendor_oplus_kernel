@@ -1666,3 +1666,5 @@ oplus_chg_module_register(sc8547_slave_subsys);
 MODULE_DESCRIPTION("SC SC8547 Charge Pump Driver");
 MODULE_LICENSE("GPL v2");
 MODULE_AUTHOR("Aiden-yu@southchip.com");
+
+MODULE_IMPORT_NS("DMA_BUF");

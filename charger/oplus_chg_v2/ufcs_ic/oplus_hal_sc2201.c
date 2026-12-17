@@ -1090,12 +1090,12 @@ static const struct dev_pm_ops sc2201_pm_ops = {
 };
 
 #if (LINUX_VERSION_CODE < KERNEL_VERSION(6, 0, 0))
-static int sc2201_driver_remove(struct i2c_client *client)
+static void sc2201_driver_remove(struct i2c_client *client)
 {
 	struct oplus_sc2201 *chip = i2c_get_clientdata(client);
 
 	if (chip == NULL)
-		return 0;
+		return;
 
 	ufcs_device_unregister(chip->ufcs);
 	if (!gpio_is_valid(chip->ufcs_en_gpio))
@@ -1107,7 +1107,7 @@ static int sc2201_driver_remove(struct i2c_client *client)
 	devm_oplus_device_bus_unregister(chip->odb);
 #endif
 	devm_kfree(&client->dev, chip);
-	return 0;
+	return;
 }
 #else
 static void sc2201_driver_remove(struct i2c_client *client)
@@ -1193,3 +1193,5 @@ oplus_chg_module_register(sc2201_i2c_driver);
 
 MODULE_DESCRIPTION("SC UFCS Driver");
 MODULE_LICENSE("GPL v2");
+
+MODULE_IMPORT_NS("DMA_BUF");

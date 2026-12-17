@@ -2265,7 +2265,7 @@ static int sc6607_check_device_id(struct sc6607 *chip)
 	return 0;
 }
 
-static int sc6607_voocphy_probe(struct i2c_client *client, const struct i2c_device_id *id)
+static int sc6607_voocphy_probe(struct i2c_client *client)
 {
 	struct sc6607 *chip;
 	struct oplus_voocphy_manager *voocphy;
@@ -2488,3 +2488,5 @@ oplus_chg_module_register(sc6607_voocphy_i2c_driver);
 
 MODULE_DESCRIPTION("SC6607 VOOCPHY Driver");
 MODULE_LICENSE("GPL v2");
+
+MODULE_IMPORT_NS("DMA_BUF");

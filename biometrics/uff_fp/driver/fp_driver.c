@@ -87,7 +87,7 @@
 
 #if defined(CONFIG_OPLUS_FINGERPRINT_GKI_ENABLE)
 #if IS_ENABLED(CONFIG_TOUCHPANEL_NOTIFY)
-#include "../../../../../../kernel/touchpanel/oplus_touchscreen_v2/touchpanel_notify/touchpanel_event_notify.h"
+#include "touchpanel_event_notify.h"
 #endif
 #endif
 
@@ -353,31 +353,47 @@ static void irq_cleanup(struct fp_dev *fp_dev) {
 
 static int local_hbm_get_temperature(void)
 {
-    const char *shell_tz[] = {"shell_front", "shell_frame", "shell_back"};
-    int shell_temp = 65000;
-    int min_shell_temp = 65000;
+    const char *tz_names[] = {
+        "shell_front", "shell_frame", "shell_back",
+        "xo-therm", "skin-msm-therm", "quiet-therm", "conn-therm"
+    };
+    int temp_mc = 28000;
+    int min_shell_mc = 75000;
+    int fallback_mc = 28000;
+    bool got_shell = false;
+    bool got_fallback = false;
     int ret = 0;
     unsigned int i = 0;
     struct thermal_zone_device *tz = NULL;
-    pr_info("enter %s\n", __func__);
-    for (i = 0; i < ARRAY_SIZE(shell_tz); i++) {
-        tz = thermal_zone_get_zone_by_name(shell_tz[i]);
-        if (IS_ERR(tz)) {
-            pr_err("Fail to get thermal zone. ret: %ld\n", PTR_ERR(tz));
-            return SHELL_ABNORMAL_TEMPERATURE;
-        }
-        ret = thermal_zone_get_temp(tz, &shell_temp);
-        if (ret) {
-            pr_err("Fail to get thermal. ret: %d\n", ret);
-            return SHELL_ABNORMAL_TEMPERATURE;
-        }
-        pr_info("%s, %d : shell_temp = %d\n", __func__, i, shell_temp);
-        if (shell_temp < min_shell_temp) {
-            min_shell_temp = shell_temp;
+
+    for (i = 0; i < ARRAY_SIZE(tz_names); i++) {
+        tz = thermal_zone_get_zone_by_name(tz_names[i]);
+        if (IS_ERR_OR_NULL(tz))
+            continue;
+        ret = thermal_zone_get_temp(tz, &temp_mc);
+        if (ret || temp_mc < -20000 || temp_mc > 75000)
+            continue;
+        if (i < 3) {
+            if (!got_shell || temp_mc < min_shell_mc) {
+                min_shell_mc = temp_mc;
+                got_shell = true;
+            }
+        } else if (!got_fallback) {
+            fallback_mc = temp_mc;
+            got_fallback = true;
         }
     }
-    pr_info("exit %s, min_shell_temp = %d\n", __func__, min_shell_temp);
-    return min_shell_temp / 1000;
+
+    if (got_shell) {
+        pr_info("%s: shell_temp = %d mC -> %d C\n", __func__, min_shell_mc, min_shell_mc / 1000);
+        return min_shell_mc / 1000;
+    }
+    if (got_fallback) {
+        pr_info("%s: board_tz_temp = %d mC -> %d C\n", __func__, fallback_mc, fallback_mc / 1000);
+        return fallback_mc / 1000;
+    }
+    pr_info("%s: fallback room temp = 28 C\n", __func__);
+    return 28;
 }
 
 static void fp_auto_send_touchdown(void)
@@ -387,9 +403,11 @@ static void fp_auto_send_touchdown(void)
     struct touchpanel_event event_data = {0};
     memset(&event_data, 0, sizeof(struct touchpanel_event));
     event_data.touch_state = 1;
+    event_data.area_rate = 100;
     touchpanel_event_call_notifier(EVENT_ACTION_FOR_FINGPRINT, (void *)&event_data);
 #endif
     tp_info.touch_state = 1;
+    tp_info.area_rate = 100;
     opticalfp_irq_handler_uff(&tp_info);
 }
 
@@ -677,6 +695,9 @@ err_irq:
     fp_cleanup_device(fp_dev);
     fp_exception_report_drv(FP_SCENE_DRV_OPEN_FAIL);
 err_parse_dt:
+    if (fp_dev->users > 0) {
+        fp_dev->users--;
+    }
     mutex_unlock(&device_list_lock);
     pr_info("fingerprint open fail\n");
     return status;
@@ -854,11 +875,14 @@ static int oplus_tp_notifier_call(struct notifier_block *nb, unsigned long val, 
         struct fp_underscreen_info* tp_info = &fp_info;
 
         tp_info->touch_state = tp_event->touch_state;
+        tp_info->area_rate = (tp_event->area_rate > 0) ?
+                             (uint8_t)tp_event->area_rate :
+                             (tp_event->touch_state ? 100 : 0);
         tp_info->x = tp_event->x;
         tp_info->y = tp_event->y;
 
-        pr_info("tp_info->touch_state =%d, tp_info->x =%d, tp_info->y =%d,\n",
-            tp_info->touch_state, tp_info->x, tp_info->y);
+        pr_info("tp_info->touch_state =%d, tp_info->area_rate =%d, tp_info->x =%d, tp_info->y =%d,\n",
+            tp_info->touch_state, tp_info->area_rate, tp_info->x, tp_info->y);
 
         wake_lock_timeout(&fp_wakelock, msecs_to_jiffies(WAKELOCK_HOLD_IRQ_TIME));
         if (1 == tp_info->touch_state) {
@@ -1103,7 +1127,7 @@ static int __init fp_init(void) {
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 4, 0)
     fp_class = class_create(CLASS_NAME);
 #else
-    fp_class = class_create(THIS_MODULE, CLASS_NAME);
+    fp_class = class_create(CLASS_NAME);
 #endif
     if (IS_ERR(fp_class)) {
         unregister_chrdev(SPIDEV_MAJOR, fp_driver.driver.name);
@@ -1136,8 +1160,9 @@ static void __exit fp_exit(void) {
 }
 module_exit(fp_exit);
 
-#if defined(CONFIG_OPLUS_FINGERPRINT_GKI_ENABLE)
-MODULE_SOFTDEP("pre:mtk_disp_notify");
+/* Qualcomm builds have a direct dependency on panel_event_notifier. */
+#if defined(CONFIG_OPLUS_FINGERPRINT_GKI_ENABLE) && !IS_ENABLED(CONFIG_OPLUS_SYSTEM_KERNEL_QCOM)
+MODULE_SOFTDEP("pre: mtk_disp_notify");
 #endif
 
 #if defined(CONFIG_OPLUS_FEATURE_OLC)
@@ -1154,3 +1179,5 @@ MODULE_SOFTDEP("pre:DIO8018");
 
 MODULE_DESCRIPTION("oplus fingerprint common driver");
 MODULE_LICENSE("GPL v2");
+
+MODULE_IMPORT_NS("DMA_BUF");

@@ -574,7 +574,7 @@ fp_out:
     return status;
 }
 
-static int spidev_remove(struct spi_device *spi)
+static void spidev_remove(struct spi_device *spi)
 {
     struct spidev_data  *spidev = spi_get_drvdata(spi);
     spin_lock_irq(&spidev->spi_lock);
@@ -590,7 +590,7 @@ static int spidev_remove(struct spi_device *spi)
     }
     mutex_unlock(&device_list_lock);
     wake_lock_destroy(&fp_wakelock);
-    return 0;
+    return;
 }
 
 static struct of_device_id match_table[] = {
@@ -619,7 +619,7 @@ static int fingerprint_driver_init(void)
     if (status < 0) {
         return status;
     }
-    fingerprint_class = class_create(THIS_MODULE, "fpspidev");
+    fingerprint_class = class_create("fpspidev");
     if (IS_ERR(fingerprint_class)) {
         unregister_chrdev(SPIDEV_MAJOR, spidev_spi_driver.driver.name);
         return PTR_ERR(fingerprint_class);
@@ -646,3 +646,5 @@ MODULE_AUTHOR("Security group");
 MODULE_DESCRIPTION("Fingerprint spi");
 MODULE_LICENSE("GPL");
 MODULE_ALIAS("spi:spidev");
+
+MODULE_IMPORT_NS("DMA_BUF");

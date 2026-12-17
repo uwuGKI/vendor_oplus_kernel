@@ -306,7 +306,6 @@ ATTRIBUTE_GROUPS(ufcs);
 static struct class g_ufcs_class = {
 	.name = "ufcs",
 #if (LINUX_VERSION_CODE < KERNEL_VERSION(6, 6, 0))
-	.owner = THIS_MODULE,
 #endif
 	.dev_uevent = ufcs_uevent,
 	.dev_groups = ufcs_groups,
@@ -521,3 +520,5 @@ module_exit(ufcs_exit);
 
 MODULE_DESCRIPTION("oplus UFCS class");
 MODULE_LICENSE("GPL v2");
+
+MODULE_IMPORT_NS("DMA_BUF");

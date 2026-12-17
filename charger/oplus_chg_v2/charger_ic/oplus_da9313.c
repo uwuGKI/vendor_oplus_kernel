@@ -1,3 +1,4 @@
+#include <linux/pinctrl/consumer.h>
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (C) 2018-2020 . Oplus All rights reserved.
@@ -785,8 +786,7 @@ static int init_da9313_proc(struct chip_da9313 *da)
 	return 0;
 }
 
-static int da9313_driver_probe(struct i2c_client *client,
-			       const struct i2c_device_id *id)
+static int da9313_driver_probe(struct i2c_client *client)
 {
 	struct chip_da9313 *divider_ic;
 	int ret = 0;
@@ -861,12 +861,12 @@ static int da9313_suspend(struct i2c_client *client, pm_message_t mesg)
 
 static struct i2c_driver da9313_i2c_driver;
 
-static int da9313_driver_remove(struct i2c_client *client)
+static void da9313_driver_remove(struct i2c_client *client)
 {
 	int ret = 0;
 
 	chg_debug("  ret = %d\n", ret);
-	return 0;
+	return;
 }
 
 static void da9313_shutdown(struct i2c_client *client)
@@ -972,3 +972,5 @@ oplus_chg_module_register(da9313_driver);
 MODULE_DESCRIPTION("Driver for da9313 divider chip");
 MODULE_LICENSE("GPL v2");
 MODULE_ALIAS("i2c:da9313-divider");
+
+MODULE_IMPORT_NS("DMA_BUF");

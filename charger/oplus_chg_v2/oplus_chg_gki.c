@@ -1,3 +1,4 @@
+#include <linux/platform_device.h>
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (C) 2018-2024 . Oplus All rights reserved.
@@ -604,22 +605,23 @@ static int oplus_gki_get_ui_soc(struct oplus_gki_device *chip)
 		return ui_soc;
 	}
 
-	if (chip->ui_soc_ready)
-		return chip->ui_soc;
+	if (chip->ui_soc_ready) {
+		ui_soc = chip->ui_soc;
+	} else {
+		chg_err("ui_soc not ready, use chip soc\n");
+		if (chip->gauge_topic == NULL) {
+			chg_err("gauge_topic is NULL, use default soc\n");
+			return ui_soc;
+		}
 
-	chg_err("ui_soc not ready, use chip soc\n");
-	if (chip->gauge_topic == NULL) {
-		chg_err("gauge_topic is NULL, use default soc\n");
-		return ui_soc;
+		rc = oplus_mms_get_item_data(chip->gauge_topic, GAUGE_ITEM_SOC, &data,
+					     false);
+		if (rc < 0) {
+			chg_err("can't get battery soc, rc=%d\n", rc);
+			return ui_soc;
+		}
+		ui_soc = data.intval;
 	}
-
-	rc = oplus_mms_get_item_data(chip->gauge_topic, GAUGE_ITEM_SOC, &data,
-				     false);
-	if (rc < 0) {
-		chg_err("can't get battery soc, rc=%d\n", rc);
-		return ui_soc;
-	}
-	ui_soc = data.intval;
 
 	return ui_soc;
 }

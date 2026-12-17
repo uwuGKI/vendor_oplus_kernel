@@ -557,6 +557,8 @@ struct oplus_ufcs {
 	bool fcl_support;
 	bool ss_check;
 	bool fcl_trigger;
+	int third_curve_target_vbus_mv;
+	int third_curve_target_ibus_ma;
 };
 
 struct current_level {
@@ -5691,17 +5693,18 @@ static void oplus_ufcs_cpa_subs_callback(struct mms_subscribe *subs,
 	case MSG_TYPE_ITEM:
 		switch (id) {
 		case CPA_ITEM_ALLOW:
-			oplus_mms_get_item_data(chip->cpa_topic, id, &data,
-						false);
+			if (oplus_mms_get_item_data(chip->cpa_topic, id, &data, false) < 0)
+				break;
 			chip->cpa_current_type = data.intval;
 			/* Add work delay for BC1.2 check, for the Protocol-retention 1.0 may
 			   cause switching to the UFCS error when BC1.2 is not ready. */
 			/* Todo: revert this submission when Protocol-retention 2.0 has been
 			   imported */
 			if (chip->cpa_current_type == CHG_PROTOCOL_UFCS) {
-				oplus_mms_get_item_data(chip->wired_topic, WIRED_ITEM_REAL_CHG_TYPE,
-							&data, false);
-				if (data.intval != OPLUS_CHG_USB_TYPE_UNKNOWN)
+				if (chip->wired_topic &&
+				    !oplus_mms_get_item_data(chip->wired_topic,
+							    WIRED_ITEM_REAL_CHG_TYPE, &data, false) &&
+				    data.intval != OPLUS_CHG_USB_TYPE_UNKNOWN)
 					schedule_delayed_work(&chip->switch_check_work, 0);
 				else
 					schedule_delayed_work(&chip->switch_check_work,
@@ -5731,7 +5734,7 @@ static void oplus_ufcs_subscribe_cpa_topic(struct oplus_mms *topic,
 	struct oplus_ufcs *chip = prv_data;
 	union mms_msg_data data = { 0 };
 
-	chip->cpa_topic = topic;
+	WRITE_ONCE(chip->cpa_topic, topic);
 	chip->cpa_subs =
 		oplus_mms_subscribe(chip->cpa_topic, chip,
 				    oplus_ufcs_cpa_subs_callback, "ufcs");
@@ -5741,8 +5744,8 @@ static void oplus_ufcs_subscribe_cpa_topic(struct oplus_mms *topic,
 		return;
 	}
 
-	oplus_mms_get_item_data(chip->cpa_topic, CPA_ITEM_ALLOW, &data, true);
-	if (data.intval == CHG_PROTOCOL_UFCS)
+	if (!oplus_mms_get_item_data(topic, CPA_ITEM_ALLOW, &data, true) &&
+	    data.intval == CHG_PROTOCOL_UFCS)
 		schedule_delayed_work(&chip->switch_check_work, msecs_to_jiffies(UFCS_MONITOR_CYCLE_MS));
 
 	if (chip->wait_auth_data_done)
@@ -6892,6 +6895,7 @@ static int oplus_ufcs_not_allow_vote_callback(struct votable *votable, void *dat
 {
 	struct oplus_ufcs *chip = data;
 	union mms_msg_data mms_data = { 0 };
+	struct oplus_mms *cpa = READ_ONCE(chip->cpa_topic);
 	int rc;
 
 	if (not_allow < 0)
@@ -6899,9 +6903,10 @@ static int oplus_ufcs_not_allow_vote_callback(struct votable *votable, void *dat
 	else
 		chip->ufcs_not_allow = !!not_allow;
 	chg_info("%s set ufcs not allow to %s\n", client, chip->ufcs_not_allow ? "true" : "false");
-	if (!chip->ufcs_not_allow) {
+	/* The CPA subscriber reads the current allowance when its topic arrives. */
+	if (!chip->ufcs_not_allow && cpa) {
 		if (!(work_busy(&chip->switch_check_work.work) & (WORK_BUSY_RUNNING))) {
-			rc = oplus_mms_get_item_data(chip->cpa_topic, CPA_ITEM_ALLOW, &mms_data, false);
+			rc = oplus_mms_get_item_data(cpa, CPA_ITEM_ALLOW, &mms_data, false);
 			if (rc < 0)
 				return 0;
 			if (mms_data.intval == CHG_PROTOCOL_UFCS)
@@ -7773,7 +7778,7 @@ static int oplus_plat_ufcs_event_notifier_call(struct notifier_block *nb, unsign
 			schedule_delayed_work(&chip->ufcs_restart_timeout_work,
 					msecs_to_jiffies(UFCS_RESTART_TIMEOUT_MS));
 		}
-		if (v != NULL && (*(int *)v == UFCS_NOTIFY_UFCS_RESET_NOTIRY)) {
+		if (v != NULL && (*(int *)v == UFCS_NOTIFY_UFCS_RESET_NOTIFY)) {
 			chip->subsys_reset_ufcs = true;
 			schedule_delayed_work(&chip->ufcs_subsys_reset_work,
 					msecs_to_jiffies(UFCS_RESET_MS));

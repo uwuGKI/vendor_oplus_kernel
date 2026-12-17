@@ -1,3 +1,4 @@
+#include <linux/pinctrl/consumer.h>
 #include "fingerprint_ree_dts.h"
 #include <linux/spi/spi.h>
 #include <linux/spi/spidev.h>
@@ -184,7 +185,7 @@ int parse_kernel_pwr_list(struct spidev_data *fp_dev) {
             }
             FP_LOGI("gpio poweron level: %d\n", pwr_list[child_node_index].poweron_level);
 
-            ret = devm_gpio_request(dev, pwr_list[child_node_index].pwr_gpio, node_name);
+            ret = devm_gpio_request_one(dev, pwr_list[child_node_index].pwr_gpio, GPIOF_IN, node_name);
             if (ret) {
                 FP_LOGE("failed to request %s gpio, ret = %d\n", node_name, ret);
                 goto exit;

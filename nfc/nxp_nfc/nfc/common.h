@@ -135,7 +135,8 @@
 
 #define NFCLOG_IPC(nfc_dev, log_to_dmesg, x...)	\
 do { \
-	ipc_log_string(nfc_dev->ipcl, x); \
+	if (nfc_dev->ipcl) \
+		ipc_log_string(nfc_dev->ipcl, x); \
 	if (log_to_dmesg) { \
 		if (nfc_dev->nfc_device) \
 			dev_err((nfc_dev->nfc_device), x); \
@@ -277,6 +278,11 @@ struct nfc_dev {
 	union nqx_uinfo nqx_info;
 	/*secure zone state*/
 	bool secure_zone;
+	bool post_init_done;
+	bool irq_gpio_requested;
+	bool ven_gpio_requested;
+	bool dwl_gpio_requested;
+	bool clkreq_gpio_requested;
 
 	/* CLK control */
 	bool clk_run;

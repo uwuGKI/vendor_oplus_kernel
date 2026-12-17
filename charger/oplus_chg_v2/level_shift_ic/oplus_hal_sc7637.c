@@ -972,3 +972,5 @@ static __exit void sc7637_driver_exit(void)
 oplus_chg_module_early_register(sc7637_driver);
 MODULE_DESCRIPTION("Oplus sc7637 driver");
 MODULE_LICENSE("GPL v2");
+
+MODULE_IMPORT_NS("DMA_BUF");

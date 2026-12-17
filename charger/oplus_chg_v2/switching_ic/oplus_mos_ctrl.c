@@ -1,3 +1,4 @@
+#include <linux/pinctrl/consumer.h>
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (C) 2018-2020 Oplus. All rights reserved.
@@ -321,3 +322,5 @@ oplus_chg_module_register(oplus_mos_ctrl);
 
 MODULE_DESCRIPTION("Oplus mos ctrl driver");
 MODULE_LICENSE("GPL v2");
+
+MODULE_IMPORT_NS("DMA_BUF");

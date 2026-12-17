@@ -1869,3 +1869,5 @@ oplus_chg_module_register(sc8517_subsys);
 
 MODULE_DESCRIPTION("SC SC8517 Charge Pump Driver");
 MODULE_LICENSE("GPL v2");
+
+MODULE_IMPORT_NS("DMA_BUF");

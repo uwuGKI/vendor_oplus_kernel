@@ -1,3 +1,4 @@
+#include <linux/pinctrl/consumer.h>
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (C) 2021-2021 Oplus. All rights reserved.
@@ -463,7 +464,7 @@ static void sy6974b_event_work(struct work_struct *work)
 		chip->bc12_retried = 0;
 		chip->bc12_delay_cnt = 0;
 		if (hiz)
-			sy6974b_really_suspend_charger(chip, false);
+			sy6974b_suspend_charger(false);
 		if (chip->oplus_charger_type == POWER_SUPPLY_TYPE_UNKNOWN)
 			sy6974b_get_bc12(chip);
 	} else if (prev_pg && !chip->power_good) {
@@ -477,6 +478,8 @@ static void sy6974b_event_work(struct work_struct *work)
 		Charger_Detect_Release();
 		oplus_chg_pullup_dp_set(false);
 #endif
+		if (hiz)
+			sy6974b_suspend_charger(false);
 		sy6974b_inform_charger_type(chip);
 		sy6974b_set_wdt_timer(chip, REG05_SY6974B_WATCHDOG_TIMER_DISABLE);
 		oplus_chg_wakelock(chip, false);
@@ -970,15 +973,27 @@ static void sy6974b_really_suspend_charger(struct sy6974b_chip *chip, bool en)
 		return;
 	}
 
-	if (atomic_read(&chip->driver_suspended) == 1) {
+	if ((atomic_read(&chip->driver_suspended) == 1) ||
+		((chip->oplus_charger_type == POWER_SUPPLY_TYPE_UNKNOWN) && chip->vbus_present && en) ||
+		(chip->otg_enable == true && en)) {
 		return;
 	}
+
+	chg_info("sy6974b_really_suspend_charger en:%d\n", en);
 
 	rc = sy6974b_write_byte_mask(chip, REG00_SY6974B_ADDRESS,
 			REG00_SY6974B_SUSPEND_MODE_MASK,
 			en ? REG00_SY6974B_SUSPEND_MODE_ENABLE : REG00_SY6974B_SUSPEND_MODE_DISABLE);
 	if (rc < 0) {
 		chg_err("fail en=%d rc = %d\n", en, rc);
+	}
+
+	if (en) {
+		schedule_delayed_work(&chip->event_work, msecs_to_jiffies(500));
+		sy6974b_charging_current_write_fast(chip, DISCONNECT_FCC_MAX_CURR);
+	} else {
+		if (!IS_ERR_OR_NULL(chip->fcc_votable))
+			rerun_election(chip->fcc_votable, false);
 	}
 }
 
@@ -1865,8 +1880,7 @@ static char *sy6974b_charger_supplied_to[] = {
 
 static const struct power_supply_desc sy6974b_charger_desc = {
 	.type			= POWER_SUPPLY_TYPE_USB,
-	.usb_types      	= sy6974b_charger_usb_types,
-	.num_usb_types  	= ARRAY_SIZE(sy6974b_charger_usb_types),
+	.usb_types = BIT(POWER_SUPPLY_USB_TYPE_UNKNOWN) | BIT(POWER_SUPPLY_USB_TYPE_SDP) | BIT(POWER_SUPPLY_USB_TYPE_DCP) | BIT(POWER_SUPPLY_USB_TYPE_CDP) | BIT(POWER_SUPPLY_USB_TYPE_C) | BIT(POWER_SUPPLY_USB_TYPE_PD) | BIT(POWER_SUPPLY_USB_TYPE_PD_DRP) | BIT(POWER_SUPPLY_USB_TYPE_APPLE_BRICK_ID),
 	.properties 		= sy6974b_charger_properties,
 	.num_properties 	= ARRAY_SIZE(sy6974b_charger_properties),
 	.get_property		= sy6974b_charger_get_property,
@@ -2469,8 +2483,7 @@ static void oplus_chg_awake_init(struct sy6974b_chip *chip)
 	return;
 }
 
-static int sy6974b_driver_probe(struct i2c_client *client,
-				 const struct i2c_device_id *id)
+static int sy6974b_driver_probe(struct i2c_client *client)
 {
 	int rc = 0;
 	struct sy6974b_chip *chip;
@@ -2630,7 +2643,7 @@ regmap_init_err:
 
 static struct i2c_driver sy6974b_i2c_driver;
 
-static int sy6974b_driver_remove(struct i2c_client *client)
+static void sy6974b_driver_remove(struct i2c_client *client)
 {
 	struct sy6974b_chip *chip = i2c_get_clientdata(client);
 
@@ -2648,7 +2661,7 @@ static int sy6974b_driver_remove(struct i2c_client *client)
 
 	i2c_set_clientdata(client, NULL);
 	devm_kfree(&client->dev, chip);
-	return 0;
+	return;
 }
 
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(4, 4, 0))
@@ -2789,3 +2802,5 @@ oplus_chg_module_register(sy6974b_driver);
 MODULE_DESCRIPTION("Driver for sy6974b charger chip");
 MODULE_LICENSE("GPL v2");
 MODULE_ALIAS("i2c:sy6974b-charger");
+
+MODULE_IMPORT_NS("DMA_BUF");

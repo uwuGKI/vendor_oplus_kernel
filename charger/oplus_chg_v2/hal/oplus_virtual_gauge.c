@@ -1,3 +1,4 @@
+#include <linux/platform_device.h>
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (C) 2021-2021 Oplus. All rights reserved.
@@ -2367,6 +2368,8 @@ static int oplus_chg_vg_protect_check(struct oplus_chg_ic_dev *ic_dev)
 		}
 		rc = oplus_chg_ic_func(chip->child_list[i].ic_dev,
 				       OPLUS_IC_FUNC_GAUGE_SET_PROTECT_CHECK);
+		if (rc == -ENOTSUPP)
+			continue;
 		if (rc < 0)
 			chg_err("child ic[%d] set protect check err, rc=%d\n",
 				i, rc);

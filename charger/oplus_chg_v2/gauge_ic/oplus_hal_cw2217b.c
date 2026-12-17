@@ -1,3 +1,4 @@
+#include "../aston_mainline_bus.h"
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (C) 2018-2022 Oplus. All rights reserved.
@@ -1794,8 +1795,8 @@ static int cw2217_probe(struct i2c_client *client, const struct i2c_device_id *i
 		goto error;
 
 #ifndef CONFIG_OPLUS_CHARGER_MTK
-	oplus_vooc_get_fastchg_started_pfunc(&oplus_vooc_get_fastchg_started);
-	oplus_vooc_get_fastchg_ing_pfunc(&oplus_vooc_get_fastchg_ing);
+	aston_mainline_fastchg_started(&oplus_vooc_get_fastchg_started);
+	aston_mainline_fastchg_ing(&oplus_vooc_get_fastchg_ing);
 #endif
 
         ret = sysfs_create_group(&cw_bat->dev->kobj, &cw2217_attr_group);
@@ -1889,3 +1890,5 @@ oplus_chg_module_register(oplus_cw2217_driver);
 
 MODULE_DESCRIPTION("CW2217 FGADC Device Driver V1.2");
 MODULE_LICENSE("GPL v2");
+
+MODULE_IMPORT_NS("DMA_BUF");

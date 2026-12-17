@@ -14,7 +14,7 @@
 #include <linux/platform_device.h>
 #include <soc/oplus/system/oplus_project.h>
 #include <linux/io.h>
-#include <stdbool.h>
+#include <linux/types.h>
 
 #include "oplus_nfc.h"
 
@@ -162,10 +162,10 @@ error_init:
 	return -ENOENT;
 }
 
-static int oplus_nfc_remove(struct platform_device *pdev)
+static void oplus_nfc_remove(struct platform_device *pdev)
 {
 	remove_proc_entry("oplus_nfc", NULL);
-	return 0;
+	return;
 }
 
 static const struct of_device_id onc[] = {
@@ -201,3 +201,5 @@ module_exit(oplus_nfc_exit);
 MODULE_DESCRIPTION("OPLUS nfc chipset version");
 MODULE_LICENSE("GPL v2");
 
+
+MODULE_IMPORT_NS("DMA_BUF");

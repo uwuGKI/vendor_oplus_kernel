@@ -1,3 +1,4 @@
+#include <linux/pinctrl/consumer.h>
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (C) 2020-2022 Oplus. All rights reserved.
@@ -2433,8 +2434,7 @@ struct oplus_chg_ic_virq p9415_virq_table[] = {
 	{ .virq_id = OPLUS_IC_VIRQ_EVENT_CHANGED },
 };
 
-static int p9415_driver_probe(struct i2c_client *client,
-			      const struct i2c_device_id *id)
+static int p9415_driver_probe(struct i2c_client *client)
 {
 	struct oplus_p9415 *chip;
 	struct device_node *node = client->dev.of_node;

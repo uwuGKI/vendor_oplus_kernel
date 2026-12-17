@@ -1,3 +1,4 @@
+#include <linux/pinctrl/consumer.h>
 //SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (C) 2020-2024 Oplus. All rights reserved.
@@ -2055,8 +2056,7 @@ static bool max77939_check_device_is_exist(struct i2c_client *client)
 	}
 }
 
-static int max77939_charger_probe(struct i2c_client *client,
-                                const struct i2c_device_id *id)
+static int max77939_charger_probe(struct i2c_client *client)
 {
 	int ret;
 	struct max77939_device *chip;
@@ -2208,3 +2208,5 @@ oplus_chg_module_register(max77939_subsys);
 
 MODULE_DESCRIPTION("MAX77939 Charge Pump Driver");
 MODULE_LICENSE("GPL v2");
+
+MODULE_IMPORT_NS("DMA_BUF");

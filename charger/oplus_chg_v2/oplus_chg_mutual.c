@@ -256,7 +256,7 @@ static ssize_t oplus_chg_send_mutual_cmd(
 static ssize_t cmd_store(const struct class *c,
 				const struct class_attribute *attr, const char *buf, size_t count)
 #else
-static ssize_t cmd_store(struct class *c, struct class_attribute *attr,
+static ssize_t cmd_store(const struct class *c, const struct class_attribute *attr,
 				const char *buf, size_t count)
 #endif
 {
@@ -272,8 +272,8 @@ static ssize_t cmd_store(struct class *c, struct class_attribute *attr,
 static ssize_t cmd_show(const struct class *c,
 				const struct class_attribute *attr, char *buf)
 #else
-static ssize_t cmd_show(struct class *c,
-				struct class_attribute *attr, char *buf)
+static ssize_t cmd_show(const struct class *c,
+				const struct class_attribute *attr, char *buf)
 #endif
 {
 	ssize_t count;

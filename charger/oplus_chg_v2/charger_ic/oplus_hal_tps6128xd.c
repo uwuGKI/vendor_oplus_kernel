@@ -1089,12 +1089,12 @@ static const struct dev_pm_ops tps6128xd_pm_ops = {
 };
 
 #if (LINUX_VERSION_CODE < KERNEL_VERSION(6, 0, 0))
-static int tps6128xd_driver_remove(struct i2c_client *client)
+static void tps6128xd_driver_remove(struct i2c_client *client)
 {
 	struct chip_tps6128xd *chip = i2c_get_clientdata(client);
 
 	if(chip == NULL)
-		return 0;
+		return;
 
 #if IS_ENABLED(CONFIG_OPLUS_CHG_TEST_KIT)
 	if (!IS_ERR_OR_NULL(chip->boost_id_gpio_test))
@@ -1106,7 +1106,7 @@ static int tps6128xd_driver_remove(struct i2c_client *client)
 	if (!gpio_is_valid(chip->id_gpio))
 		gpio_free(chip->id_gpio);
 	devm_kfree(&client->dev, chip);
-	return 0;
+	return;
 }
 #else
 static void tps6128xd_driver_remove(struct i2c_client *client)
@@ -1189,3 +1189,5 @@ oplus_chg_module_register(tps6128xd_i2c_driver);
 
 MODULE_DESCRIPTION("TI Boost/Bypass Driver");
 MODULE_LICENSE("GPL v2");
+
+MODULE_IMPORT_NS("DMA_BUF");

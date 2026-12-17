@@ -19,6 +19,7 @@
 #include <oplus_chg_module.h>
 #include <oplus_chg_ic.h>
 #include <oplus_mms.h>
+#include "../oplus_chg_framework.h"
 
 int oplus_log_level = LOG_LEVEL_INFO;
 module_param(oplus_log_level, int, 0644);
@@ -81,8 +82,6 @@ int oplus_is_rf_ftm_mode(void)
 
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0))
 #ifndef CONFIG_DISABLE_OPLUS_FUNCTION
-bool __attribute__((weak)) qpnp_is_charger_reboot(void);
-bool __attribute__((weak)) qpnp_is_power_off_charging(void);
 #endif /*CONFIG_DISABLE_OPLUS_FUNCTION*/
 #else
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 0))
@@ -549,200 +548,86 @@ static void __exit oplus_chg_modules_exit(void)
 
 #else /* (LINUX_VERSION_CODE < KERNEL_VERSION(6, 12, 0)) */
 
-oplus_chg_module_register_null(oplus_chg_normal);
-oplus_chg_module_core_register_null(oplus_chg_core);
-oplus_chg_module_early_register_null(oplus_chg_early);
-oplus_chg_module_late_register_null(oplus_chg_late);
+/* The linker concatenates core, early, normal and late descriptors in order. */
+extern const struct oplus_chg_module __oplus_chg_module_start[];
+extern const struct oplus_chg_module __oplus_chg_module_end[];
 
-static size_t oplus_chg_get_flag_module(uint32_t magic)
+static void oplus_chg_section_modules_exit(const struct oplus_chg_module *end)
 {
-	switch (magic) {
-	case OPLUS_CHG_MODULE_NORMAL_MAGIC:
-		return (size_t)&oplus_chg_normal_module;
-	case OPLUS_CHG_MODULE_CORE_MAGIC:
-		return (size_t)&oplus_chg_core_module;
-	case OPLUS_CHG_MODULE_EARLY_MAGIC:
-		return (size_t)&oplus_chg_early_module;
-	case OPLUS_CHG_MODULE_LATE_MAGIC:
-		return (size_t)&oplus_chg_late_module;
-	default:
-		return 0;
+	while (end != __oplus_chg_module_start) {
+		end--;
+		if (end->chg_module_init && end->chg_module_exit)
+			end->chg_module_exit();
 	}
 }
 
-static size_t oplus_chg_find_first_module(uint32_t magic)
+static int __init oplus_chg_section_modules_init(void)
 {
-	struct oplus_chg_module *tmp;
-	size_t start_addr, next_addr;
-
-	start_addr = oplus_chg_get_flag_module(magic);
-	if (start_addr == 0)
-		return 0;
-	tmp = (struct oplus_chg_module *)start_addr;
-	if (READ_ONCE_NOCHECK(tmp->magic) != magic) {
-		chg_err("%s: magic error\n", tmp->name);
-		return 0;
-	}
-
-	do {
-		next_addr = start_addr - sizeof(struct oplus_chg_module);
-		tmp = (struct oplus_chg_module *)next_addr;
-		if (READ_ONCE_NOCHECK(tmp->magic) != magic)
-			return start_addr;
-		start_addr = next_addr;
-	} while (true);
-
-	return 0;
-}
-
-static size_t oplus_chg_find_last_module(uint32_t magic)
-{
-	struct oplus_chg_module *tmp;
-	size_t start_addr, next_addr;
-
-	start_addr = oplus_chg_get_flag_module(magic);
-	if (start_addr == 0)
-		return 0;
-	tmp = (struct oplus_chg_module *)start_addr;
-	if (READ_ONCE_NOCHECK(tmp->magic) != magic) {
-		chg_err("%s: magic error\n", tmp->name);
-		return 0;
-	}
-
-	do {
-		next_addr = start_addr + sizeof(struct oplus_chg_module);
-		tmp = (struct oplus_chg_module *)next_addr;
-		if (READ_ONCE_NOCHECK(tmp->magic) != magic)
-			return start_addr;
-		start_addr = next_addr;
-	} while (true);
-
-	return 0;
-}
-
-static int oplus_chg_section_modules_init(uint32_t magic)
-{
-	int i = 0;
-	struct oplus_chg_module *module;
-	size_t start_addr, tmp;
+	const struct oplus_chg_module *module;
+	size_t bytes = (unsigned long)__oplus_chg_module_end -
+		       (unsigned long)__oplus_chg_module_start;
 	int rc;
-	chg_module_init_t module_init_fn;
-	chg_module_exit_t module_exit_fn;
 
-	start_addr = oplus_chg_find_first_module(magic);
-	if (start_addr == 0)
-		return 0;
+	if (!bytes || bytes % sizeof(*module)) {
+		chg_err("invalid charger registration section size %zu\n", bytes);
+		return -EINVAL;
+	}
 
-	do {
-		tmp = start_addr + i * sizeof(struct oplus_chg_module);
-		module = (struct oplus_chg_module *)tmp;
-		if (READ_ONCE_NOCHECK(module->magic) != magic)
-			return 0;
-		module_init_fn = READ_ONCE_NOCHECK(module->chg_module_init);
-		if (module_init_fn == NULL) {
-			i++;
-			continue;
+	for (module = __oplus_chg_module_start; module != __oplus_chg_module_end; module++) {
+		if (module->magic < OPLUS_CHG_MODULE_CORE_MAGIC ||
+		    module->magic > OPLUS_CHG_MODULE_LATE_MAGIC) {
+			chg_err("invalid charger registration at index %td\n",
+				module - __oplus_chg_module_start);
+			rc = -EINVAL;
+			goto unwind;
 		}
+		if (!module->chg_module_init)
+			continue;
 		chg_info("%s init\n", module->name);
-		rc = module_init_fn();
+		rc = module->chg_module_init();
 		if (rc < 0) {
 			chg_err("%s init error, rc=%d\n", module->name, rc);
-			goto module_init_err;
+			goto unwind;
 		}
-		i++;
-	} while (true);
-
+	}
 	return 0;
 
-module_init_err:
-	for (i = i - 1; i >= 0; i--) {
-		tmp = start_addr + i * sizeof(struct oplus_chg_module);
-		module = (struct oplus_chg_module *)tmp;
-		module_exit_fn = READ_ONCE_NOCHECK(module->chg_module_exit);
-		if (module_exit_fn == NULL)
-			continue;
-		module_exit_fn();
-	}
+unwind:
+	oplus_chg_section_modules_exit(module);
 	return rc;
-}
-
-static void oplus_chg_section_modules_exit(uint32_t magic)
-{
-	int i = 0;
-	struct oplus_chg_module *module;
-	size_t start_addr, tmp;
-	chg_module_exit_t module_exit_fn;
-
-	start_addr = oplus_chg_find_last_module(magic);
-	if (start_addr == 0)
-		return;
-
-	do {
-		tmp = start_addr - i * sizeof(struct oplus_chg_module);
-		module = (struct oplus_chg_module *)tmp;
-		if (READ_ONCE_NOCHECK(module->magic) != magic)
-			return;
-		i++;
-		module_exit_fn = READ_ONCE_NOCHECK(module->chg_module_exit);
-		if (module_exit_fn == NULL)
-			continue;
-		module_exit_fn();
-	} while (true);
 }
 
 static int __init oplus_chg_modules_init(void)
 {
-	int rc;
-
-	rc = oplus_chg_section_modules_init(OPLUS_CHG_MODULE_CORE_MAGIC);
-	if (rc < 0)
-		return rc;
-	rc = oplus_chg_section_modules_init(OPLUS_CHG_MODULE_EARLY_MAGIC);
-	if (rc < 0)
-		goto early_init_err;
-	rc = oplus_chg_section_modules_init(OPLUS_CHG_MODULE_NORMAL_MAGIC);
-	if (rc < 0)
-		goto normal_init_err;
-	rc = oplus_chg_section_modules_init(OPLUS_CHG_MODULE_LATE_MAGIC);
-	if (rc < 0)
-		goto late_init_err;
-
-	return 0;
-
-late_init_err:
-	oplus_chg_section_modules_exit(OPLUS_CHG_MODULE_NORMAL_MAGIC);
-normal_init_err:
-	oplus_chg_section_modules_exit(OPLUS_CHG_MODULE_EARLY_MAGIC);
-early_init_err:
-	oplus_chg_section_modules_exit(OPLUS_CHG_MODULE_CORE_MAGIC);
-	return rc;
+	return oplus_chg_section_modules_init();
 }
 
 static void __exit oplus_chg_modules_exit(void)
 {
-	oplus_chg_section_modules_exit(OPLUS_CHG_MODULE_LATE_MAGIC);
-	oplus_chg_section_modules_exit(OPLUS_CHG_MODULE_NORMAL_MAGIC);
-	oplus_chg_section_modules_exit(OPLUS_CHG_MODULE_EARLY_MAGIC);
-	oplus_chg_section_modules_exit(OPLUS_CHG_MODULE_CORE_MAGIC);
+	oplus_chg_section_modules_exit(__oplus_chg_module_end);
 }
 
 #endif /* (LINUX_VERSION_CODE < KERNEL_VERSION(6, 12, 0)) */
+
+static bool oplus_chg_modules_started;
 
 #endif /* MODULE */
 
 static int __init oplus_chg_class_init(void)
 {
 #ifdef MODULE
-#if __and(IS_MODULE(CONFIG_OPLUS_CHG), IS_MODULE(CONFIG_OPLUS_CHG_V2))
-	struct device_node *node;
+	int rc;
 
-	node = of_find_node_by_path("/soc/oplus_chg_core");
-	if (node == NULL)
+#if __and(IS_MODULE(CONFIG_OPLUS_CHG), IS_MODULE(CONFIG_OPLUS_CHG_V2))
+	if (!oplus_chg_uses_v2()) {
+		chg_info("framework v1 selected; v2 drivers inactive\n");
 		return 0;
-	if (!of_property_read_bool(node, "oplus,chg_framework_v2"))
-		return 0;
+	}
 #endif /* CONFIG_OPLUS_CHG_V2 */
-	return oplus_chg_modules_init();
+	rc = oplus_chg_modules_init();
+	if (!rc)
+		oplus_chg_modules_started = true;
+	return rc;
 #else /* MODULE */
 	return 0;
 #endif /* MODULE */
@@ -751,16 +636,10 @@ static int __init oplus_chg_class_init(void)
 static void __exit oplus_chg_class_exit(void)
 {
 #ifdef MODULE
-#if __and(IS_MODULE(CONFIG_OPLUS_CHG), IS_MODULE(CONFIG_OPLUS_CHG_V2))
-	struct device_node *node;
-
-	node = of_find_node_by_path("/soc/oplus_chg_core");
-	if (node == NULL)
+	if (!oplus_chg_modules_started)
 		return;
-	if (!of_property_read_bool(node, "oplus,chg_framework_v2"))
-		return;
-#endif /* CONFIG_OPLUS_CHG_V2 */
 	oplus_chg_modules_exit();
+	oplus_chg_modules_started = false;
 #endif /* MODULE */
 }
 
@@ -769,3 +648,5 @@ module_exit(oplus_chg_class_exit);
 
 MODULE_DESCRIPTION("oplus charge management subsystem");
 MODULE_LICENSE("GPL");
+
+MODULE_IMPORT_NS("DMA_BUF");

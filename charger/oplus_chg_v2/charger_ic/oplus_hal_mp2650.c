@@ -1,3 +1,4 @@
+#include <linux/pinctrl/consumer.h>
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (C) 2018-2020 Oplus. All rights reserved.
@@ -3476,8 +3477,7 @@ struct oplus_chg_ic_virq mp2650_virq_table[] = {
 	{ .virq_id = OPLUS_IC_VIRQ_PLUGIN },
 };
 
-static int mp2650_driver_probe(struct i2c_client *client,
-			       const struct i2c_device_id *id)
+static int mp2650_driver_probe(struct i2c_client *client)
 {
 	int ret = 0;
 	struct chip_mp2650 *chg_ic;
@@ -3565,9 +3565,9 @@ reg_ic_err:
 
 static struct i2c_driver mp2650_i2c_driver;
 
-static int mp2650_driver_remove(struct i2c_client *client)
+static void mp2650_driver_remove(struct i2c_client *client)
 {
-	return 0;
+	return;
 }
 
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(4, 4, 0))
@@ -3699,3 +3699,5 @@ oplus_chg_module_register(mp2650_driver);
 MODULE_DESCRIPTION("Driver for mp2650 charger chip");
 MODULE_LICENSE("GPL v2");
 MODULE_ALIAS("i2c:mp2650-charger");
+
+MODULE_IMPORT_NS("DMA_BUF");

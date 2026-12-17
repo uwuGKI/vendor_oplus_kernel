@@ -1,3 +1,4 @@
+#include "../aston_mainline_bus.h"
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (C) 2024-2024 Oplus. All rights reserved.
@@ -3854,8 +3855,8 @@ static int bq27z561_driver_probe(struct i2c_client *client, const struct i2c_dev
 	chg_info("register %s\n", fg_ic->dev->of_node->name);
 
 #ifndef CONFIG_OPLUS_CHARGER_MTK
-	oplus_vooc_get_fastchg_started_pfunc(&oplus_vooc_get_fastchg_started);
-	oplus_vooc_get_fastchg_ing_pfunc(&oplus_vooc_get_fastchg_ing);
+	aston_mainline_fastchg_started(&oplus_vooc_get_fastchg_started);
+	aston_mainline_fastchg_ing(&oplus_vooc_get_fastchg_ing);
 #endif
 
 	oplus_bq27z561_init(fg_ic->ic_dev);
@@ -3952,3 +3953,5 @@ oplus_chg_module_register(bq27z561_driver);
 
 MODULE_DESCRIPTION("Driver for bq27z561 charger chip");
 MODULE_LICENSE("GPL v2");
+
+MODULE_IMPORT_NS("DMA_BUF");

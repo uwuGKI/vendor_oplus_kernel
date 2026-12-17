@@ -50,6 +50,8 @@ int nfc_parse_dt(struct device *dev, struct platform_configs *nfc_configs,
 	/* irq required for i2c based chips only */
 	if (interface == PLATFORM_IF_I2C) {
 		nfc_gpio->irq = of_get_named_gpio(np, DTS_IRQ_GPIO_STR, 0);
+		if (nfc_gpio->irq == -EPROBE_DEFER)
+			return -EPROBE_DEFER;
 		if ((!gpio_is_valid(nfc_gpio->irq))) {
 			pr_err("%s: nfc irq gpio invalid %d\n", __func__,
 			       nfc_gpio->irq);
@@ -58,20 +60,26 @@ int nfc_parse_dt(struct device *dev, struct platform_configs *nfc_configs,
 		pr_info("%s: irq %d\n", __func__, nfc_gpio->irq);
 	}
 	nfc_gpio->ven = of_get_named_gpio(np, DTS_VEN_GPIO_STR, 0);
+	if (nfc_gpio->ven == -EPROBE_DEFER)
+		return -EPROBE_DEFER;
 	if ((!gpio_is_valid(nfc_gpio->ven))) {
 		pr_err("%s: nfc ven gpio invalid %d\n", __func__, nfc_gpio->ven);
 		return -EINVAL;
 	}
 	/* some products like sn220 does not required fw dwl pin */
 	nfc_gpio->dwl_req = of_get_named_gpio(np, DTS_FWDN_GPIO_STR, 0);
-	/* not returning failure for dwl gpio as it is optional for sn220 */
-	if ((!gpio_is_valid(nfc_gpio->dwl_req)))
-		pr_warn("%s: nfc dwl_req gpio invalid %d\n", __func__,
-			nfc_gpio->dwl_req);
+	if (nfc_gpio->dwl_req == -EPROBE_DEFER)
+		return -EPROBE_DEFER;
+	/* Only an absent property is optional; do not hide invalid bindings. */
+	if (of_find_property(np, DTS_FWDN_GPIO_STR, NULL) &&
+	    !gpio_is_valid(nfc_gpio->dwl_req))
+		return -EINVAL;
         /* Read clock request gpio configuration if MGPIO configurations are not preasent */
 	if (of_property_read_string(np, DTS_CLKSRC_GPIO_STR, &nfc_configs->clk_src_name)) {
 		nfc_configs->clk_pin_voting = false;
 	        nfc_gpio->clkreq = of_get_named_gpio(np, DTS_CLKREQ_GPIO_STR, 0);
+		if (nfc_gpio->clkreq == -EPROBE_DEFER)
+			return -EPROBE_DEFER;
 	        if (!gpio_is_valid(nfc_gpio->clkreq)) {
 		   dev_err(dev, "clkreq gpio invalid %d\n", nfc_gpio->clkreq);
 		   return -EINVAL;
@@ -208,17 +216,28 @@ void gpio_free_all(struct nfc_dev *nfc_dev)
 {
 	struct platform_gpio *nfc_gpio = &nfc_dev->configs.gpio;
 
-	if (gpio_is_valid(nfc_gpio->clkreq))
+	if (nfc_dev->clkreq_gpio_requested) {
 		gpio_free(nfc_gpio->clkreq);
+		nfc_dev->clkreq_gpio_requested = false;
+	}
 
-	if (gpio_is_valid(nfc_gpio->dwl_req))
+	if (nfc_dev->dwl_gpio_requested) {
 		gpio_free(nfc_gpio->dwl_req);
+		nfc_dev->dwl_gpio_requested = false;
+	}
 
-	if (gpio_is_valid(nfc_gpio->irq))
+	if (nfc_dev->irq_gpio_requested) {
 		gpio_free(nfc_gpio->irq);
+		nfc_dev->irq_gpio_requested = false;
+	}
 
-	if (gpio_is_valid(nfc_gpio->ven))
+	if (nfc_dev->ven_gpio_requested) {
+		gpio_set_value(nfc_gpio->ven, 0);
 		gpio_free(nfc_gpio->ven);
+		nfc_dev->ven_gpio_requested = false;
+	}
+	nfc_dev->post_init_done = false;
+	nfc_dev->nfc_ven_enabled = false;
 }
 
 void nfc_misc_unregister(struct nfc_dev *nfc_dev, int count)
@@ -245,7 +264,7 @@ int nfc_misc_register(struct nfc_dev *nfc_dev,
 		       ret);
 		return ret;
 	}
-	nfc_dev->nfc_class = class_create(THIS_MODULE, classname);
+	nfc_dev->nfc_class = class_create(classname);
 	if (IS_ERR(nfc_dev->nfc_class)) {
 		ret = PTR_ERR(nfc_dev->nfc_class);
 		pr_err("%s: failed to register device class ret %d\n", __func__,
@@ -420,18 +439,15 @@ long nfc_dev_compat_ioctl(struct file *pfile, unsigned int cmd,
  */
 int nfc_post_init(struct nfc_dev *nfc_dev)
 {
-	int ret=0;
-	static int post_init_success;
-	struct platform_configs nfc_configs;
+	int ret;
 	struct platform_gpio *nfc_gpio;
 
-	if(post_init_success)
-		return 0;
 	if (!nfc_dev)
 		return -ENODEV;
+	if (nfc_dev->post_init_done)
+		return 0;
 
-	memcpy(&nfc_configs, &nfc_dev->configs, sizeof(struct platform_configs));
-	nfc_gpio = &nfc_configs.gpio;
+	nfc_gpio = &nfc_dev->configs.gpio;
 
 	ret = configure_gpio(nfc_gpio->ven, GPIO_OUTPUT);
 	if (ret) {
@@ -439,28 +455,30 @@ int nfc_post_init(struct nfc_dev *nfc_dev)
 			__func__, nfc_gpio->ven);
 		return ret;
 	}
+	nfc_dev->ven_gpio_requested = true;
 
-	ret = configure_gpio(nfc_gpio->dwl_req, GPIO_OUTPUT);
-	if (ret) {
-		pr_err("%s: unable to request nfc firm downl gpio [%d]\n",
-			__func__, nfc_gpio->dwl_req);
+	/* SN220 has no download pin. Never request or free an invalid GPIO. */
+	if (gpio_is_valid(nfc_gpio->dwl_req)) {
+		ret = configure_gpio(nfc_gpio->dwl_req, GPIO_OUTPUT);
+		if (ret)
+			goto err_gpio;
+		nfc_dev->dwl_gpio_requested = true;
 	}
 
-        if(!(nfc_configs.clk_pin_voting)){
-                ret = configure_gpio(nfc_gpio->clkreq, GPIO_INPUT);
-                if (ret) {
-                        pr_err("%s: unable to request nfc clkreq gpio [%d]\n",
-                              __func__, nfc_gpio->clkreq);
-                        return ret;
-                }
-        }
+	if (!nfc_dev->configs.clk_pin_voting) {
+		ret = configure_gpio(nfc_gpio->clkreq, GPIO_INPUT);
+		if (ret)
+			goto err_gpio;
+		nfc_dev->clkreq_gpio_requested = true;
+	}
 
+	pr_info("%s: GPIOs ready, starting NFCC hardware check\n", __func__);
 	ret = nfcc_hw_check(nfc_dev);
 	if (ret || nfc_dev->nfc_state == NFC_STATE_UNKNOWN) {
+		if (!ret)
+			ret = -ENODEV;
 		pr_err("nfc hw check failed ret %d\n", ret);
-		gpio_free(nfc_gpio->dwl_req);
-		gpio_free(nfc_gpio->ven);
-		return ret;
+		goto err_gpio;
 	}
 
 	/*Initialising sempahore to disbale NFC Ven GPIO only after eSE is power off flag is set */
@@ -468,11 +486,25 @@ int nfc_post_init(struct nfc_dev *nfc_dev)
 		sema_init(&sem_eSE_pwr_off,0);
 	}
 
-	post_init_success = 1;
+	nfc_dev->post_init_done = true;
 	pr_info("%s success\n", __func__);
 	return 0;
 
-
+err_gpio:
+	if (nfc_dev->clkreq_gpio_requested) {
+		gpio_free(nfc_gpio->clkreq);
+		nfc_dev->clkreq_gpio_requested = false;
+	}
+	if (nfc_dev->dwl_gpio_requested) {
+		gpio_free(nfc_gpio->dwl_req);
+		nfc_dev->dwl_gpio_requested = false;
+	}
+	if (nfc_dev->ven_gpio_requested) {
+		gpio_set_value(nfc_gpio->ven, 0);
+		gpio_free(nfc_gpio->ven);
+		nfc_dev->ven_gpio_requested = false;
+	}
+	return ret;
 }
 
 /**
@@ -562,8 +594,6 @@ int nfc_dynamic_protection_ioctl(struct nfc_dev *nfc_dev, unsigned long sec_zone
 {
 	int ret = 0;
 
-	static int init_flag=1;
-
 	struct platform_gpio *nfc_gpio = &nfc_dev->configs.gpio;
 	if(sec_zone_trans == 1) {
 		/*check NFC is disabled, only then set Ven GPIO low*/
@@ -590,11 +620,9 @@ int nfc_dynamic_protection_ioctl(struct nfc_dev *nfc_dev, unsigned long sec_zone
 		chk_eSE_pwr_off = 0;
 		nfc_dev->secure_zone = false;
 
-		if(init_flag) {
+		if (!nfc_dev->post_init_done) {
 			/*Initialize once,only during the  first non-secure entry*/
 			ret = nfc_post_init(nfc_dev);
-			if(ret == 0)
-				init_flag=0;
 		}
 		else {
 			if(!gpio_get_value(nfc_gpio->ven))
@@ -680,15 +708,6 @@ int nfc_dev_open(struct inode *inode, struct file *filp)
 
 	pr_debug("%s: %d, %d\n", __func__, imajor(inode), iminor(inode));
 
-	/* Set flag to block freezer fake signal if not set already.
-	 * Without this Signal being set, Driver is trying to do a read
-	 * which is causing the delay in moving to Hibernate Mode.
-	 */
-	if (!(current->flags & PF_NOFREEZE)) {
-		current->flags |= PF_NOFREEZE;
-		pr_debug("%s: current->flags 0x%x. \n", __func__, current->flags);
-	}
-
 	mutex_lock(&nfc_dev->dev_ref_mutex);
 
 	filp->private_data = nfc_dev;
@@ -735,12 +754,6 @@ int nfc_dev_close(struct inode *inode, struct file *filp)
 		return -ENODEV;
 
 	pr_debug("%s: %d, %d\n", __func__, imajor(inode), iminor(inode));
-
-	/* unset the flag to restore to previous state */
-	if (current->flags & PF_NOFREEZE) {
-		current->flags &= ~PF_NOFREEZE;
-		pr_debug("%s: current->flags 0x%x. \n", __func__, current->flags);
-	}
 
 	mutex_lock(&nfc_dev->dev_ref_mutex);
 	if (nfc_dev->dev_ref_count == 1) {

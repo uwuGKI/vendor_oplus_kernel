@@ -1071,7 +1071,7 @@ static struct device_attribute *oplus_chg_ic_attributes[] = {
 static ssize_t version_show(const struct class *C, const struct class_attribute *attr,
 			     char *buf)
 #else
-static ssize_t version_show(struct class *C, struct class_attribute *attr,
+static ssize_t version_show(const struct class *C, const struct class_attribute *attr,
 			     char *buf)
 #endif
 {

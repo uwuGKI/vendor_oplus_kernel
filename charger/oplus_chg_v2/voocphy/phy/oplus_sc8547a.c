@@ -1,3 +1,4 @@
+#include <linux/pinctrl/consumer.h>
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (C) 2022-2023 Oplus. All rights reserved.
@@ -1128,8 +1129,7 @@ static int sc8547_irq_register(struct oplus_voocphy_manager *voocphy)
 	return 0;
 }
 
-static int sc8547a_driver_probe(struct i2c_client *client,
-				const struct i2c_device_id *id)
+static int sc8547a_driver_probe(struct i2c_client *client)
 {
 	struct oplus_voocphy_manager *chip;
 	int ret;
@@ -1239,3 +1239,5 @@ oplus_chg_module_register(sc8547a_i2c_driver);
 MODULE_DESCRIPTION("SC SC8547A VOOCPHY&UFCS Driver");
 MODULE_LICENSE("GPL v2");
 MODULE_AUTHOR("JJ Kong");
+
+MODULE_IMPORT_NS("DMA_BUF");

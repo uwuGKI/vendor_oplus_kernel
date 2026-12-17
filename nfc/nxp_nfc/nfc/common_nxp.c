@@ -178,19 +178,21 @@ static enum chip_types get_nfcc_chip_type(struct nfc_dev *nfc_dev)
 
 	pr_debug("%s:Sending NCI Core Reset cmd of size = %d\n", __func__, NCI_RESET_CMD_LEN);
 	ret = nfc_dev->nfc_write(nfc_dev, nfc_dev->write_kbuf, NCI_RESET_CMD_LEN, NO_RETRY);
-	if (ret <= 0) {
+	if (ret != NCI_RESET_CMD_LEN) {
 		pr_err("%s: - nfc nci core reset cmd error ret %d\n", __func__, ret);
 		goto err;
 	}
 
 	/* to flush out debug NTF this delay is required */
+	pr_info("%s: reset response delay begin\n", __func__);
 	usleep_range(NCI_RESET_RESP_READ_DELAY, NCI_RESET_RESP_READ_DELAY + 100);
+	pr_info("%s: reset response delay end, enabling IRQ\n", __func__);
 	nfc_dev->nfc_enable_intr(nfc_dev);
 
 	memset(rsp, 0x00, NCI_RESET_RSP_LEN);
 	pr_debug("%s:Reading NCI Core Reset rsp\n", __func__);
 	ret = nfc_dev->nfc_read(nfc_dev, rsp, NCI_RESET_RSP_LEN, NCI_CMD_RSP_TIMEOUT_MS);
-	if (ret <= 0) {
+	if (ret != NCI_RESET_RSP_LEN) {
 		pr_err("%s: - nfc nci core reset rsp error ret %d\n", __func__, ret);
 		goto err_disable_intr;
 	}
@@ -212,6 +214,12 @@ static enum chip_types get_nfcc_chip_type(struct nfc_dev *nfc_dev)
 	}
 
 	if (rsp[0] == NCI_NTF) {
+		if (ret < NCI_HDR_LEN || rsp[NCI_PAYLOAD_LEN_IDX] < 4 ||
+		    rsp[NCI_PAYLOAD_LEN_IDX] > ret - NCI_HDR_LEN) {
+			pr_err("%s: truncated NCI reset notification, bytes=%d\n",
+			       __func__, ret);
+			goto err_disable_intr;
+		}
 		/* read version info from NCI Reset Notification */
 		rom_version = rsp[NCI_HDR_LEN + rsp[NCI_PAYLOAD_LEN_IDX] - 3];
 		major_version = rsp[NCI_HDR_LEN + rsp[NCI_PAYLOAD_LEN_IDX] - 2];
@@ -253,7 +261,7 @@ static bool validate_download_gpio(struct nfc_dev *nfc_dev, enum chip_types chip
 	struct platform_gpio *nfc_gpio;
 
 	if (nfc_dev == NULL) {
-		pr_err("%s nfc devices structure is null\n");
+		pr_err("%s nfc devices structure is null\n", __func__);
 		return status;
 	}
 	nfc_gpio = &nfc_dev->configs.gpio;
@@ -263,7 +271,10 @@ static bool validate_download_gpio(struct nfc_dev *nfc_dev, enum chip_types chip
 	} else if (chip_type == CHIP_SN220) {
 		/* gpio should not be configured for SN220 */
 		set_valid_gpio(nfc_gpio->dwl_req, 0);
-		gpio_free(nfc_gpio->dwl_req);
+		if (nfc_dev->dwl_gpio_requested) {
+			gpio_free(nfc_gpio->dwl_req);
+			nfc_dev->dwl_gpio_requested = false;
+		}
 		nfc_gpio->dwl_req = -EINVAL;
 		status = true;
 	}
@@ -279,10 +290,13 @@ int nfcc_hw_check(struct nfc_dev *nfc_dev)
 	struct platform_gpio *nfc_gpio = &nfc_dev->configs.gpio;
 
 	/*get fw version in nci mode*/
+	pr_info("%s: resetting VEN\n", __func__);
 	gpio_set_ven(nfc_dev, 1);
 	gpio_set_ven(nfc_dev, 0);
 	gpio_set_ven(nfc_dev, 1);
+	pr_info("%s: NCI identification begin\n", __func__);
 	chip_type = get_nfcc_chip_type(nfc_dev);
+	pr_info("%s: NCI identification end chip=%d\n", __func__, chip_type);
 
 	/*get fw version in fw dwl mode*/
 	if (chip_type == CHIP_UNKNOWN) {
@@ -292,6 +306,7 @@ int nfcc_hw_check(struct nfc_dev *nfc_dev)
 		gpio_set_ven(nfc_dev, 0);
 		gpio_set_ven(nfc_dev, 1);
 		chip_type = get_nfcc_chip_type_dl(nfc_dev);
+		pr_info("%s: download identification end chip=%d\n", __func__, chip_type);
 		/*get the state of nfcc normal/teared in fw dwl mode*/
 	} else {
 		nfc_state = NFC_STATE_NCI;

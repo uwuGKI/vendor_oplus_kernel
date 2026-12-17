@@ -2981,3 +2981,5 @@ oplus_chg_module_register(sgm41515_driver);
 MODULE_DESCRIPTION("Driver for sgm41515 charger chip");
 MODULE_LICENSE("GPL v2");
 MODULE_ALIAS("i2c:sgm41515-charger");
+
+MODULE_IMPORT_NS("DMA_BUF");

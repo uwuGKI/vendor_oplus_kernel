@@ -1802,3 +1802,5 @@ unsigned char docrc8(unsigned char value)
 MODULE_DESCRIPTION("oplus ds28e30 driver");
 MODULE_LICENSE("GPL v2");
 MODULE_ALIAS("platform:oplus-ds28e30");
+
+MODULE_IMPORT_NS("DMA_BUF");

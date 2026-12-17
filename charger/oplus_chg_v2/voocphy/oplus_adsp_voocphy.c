@@ -820,3 +820,5 @@ oplus_chg_module_register(adsp_voocphy);
 
 MODULE_DESCRIPTION("oplus adsp voocphy driver");
 MODULE_LICENSE("GPL v2");
+
+MODULE_IMPORT_NS("DMA_BUF");

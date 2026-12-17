@@ -1,3 +1,4 @@
+#include <linux/pinctrl/consumer.h>
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (C) 2018-2020 Oplus. All rights reserved.
@@ -245,7 +246,7 @@ int fp_parse_pwr_list(struct fp_dev *fp_dev) {
                 }
                 pr_info("gpio poweron level: %d\n", pwr_list[child_node_index].poweron_level);
 
-                ret = devm_gpio_request(dev, pwr_list[child_node_index].pwr_gpio, node_name);
+                ret = gpio_request_one(pwr_list[child_node_index].pwr_gpio, GPIOF_IN, node_name);
                 if (ret) {
                     pr_err("failed to request %s gpio, ret = %d\n", node_name, ret);
                     goto exit;
@@ -434,9 +435,10 @@ int fp_parse_dts(struct fp_dev *fp_dev) {
     if (fp_dev->gpio_intr3 < 0) {
         pr_err("falied to get intr3 gpio!\n");
     } else {
-        rc_intr3 = devm_gpio_request(dev, fp_dev->gpio_intr3, "gpio_intr3");
+        rc_intr3 = gpio_request_one(fp_dev->gpio_intr3, GPIOF_IN, "gpio_intr3");
         if (rc_intr3) {
-            pr_err("failed to request intr3 gpio, rc = %d\n", rc);
+            pr_err("failed to request intr3 gpio, rc = %d\n", rc_intr3);
+            rc = rc_intr3;
             goto err_intr3;
         } else {
             fp_dev->gpio_intr3_available = true;
@@ -447,10 +449,11 @@ int fp_parse_dts(struct fp_dev *fp_dev) {
     fp_dev->reset_gpio = of_get_named_gpio(np, "uff,gpio_reset", 0);
     if (fp_dev->reset_gpio < 0) {
         pr_err("falied to get reset gpio!\n");
-        return fp_dev->reset_gpio;
+        rc = fp_dev->reset_gpio;
+        goto err_reset;
     }
 
-    rc = devm_gpio_request(dev, fp_dev->reset_gpio, "uff_reset");
+    rc = gpio_request_one(fp_dev->reset_gpio, GPIOF_IN, "uff_reset");
     if (rc) {
         pr_err("failed to request reset gpio, rc = %d\n", rc);
         goto err_reset;
@@ -460,10 +463,11 @@ int fp_parse_dts(struct fp_dev *fp_dev) {
         fp_dev->irq_gpio = of_get_named_gpio(np, "uff,gpio_irq", 0);
         if (fp_dev->irq_gpio < 0) {
             pr_err("falied to get irq gpio!\n");
-            return fp_dev->irq_gpio;
+            rc = fp_dev->irq_gpio;
+            goto err_irq;
         }
 
-        rc = devm_gpio_request(dev, fp_dev->irq_gpio, "uff_irq");
+        rc = gpio_request_one(fp_dev->irq_gpio, GPIOF_IN, "uff_irq");
         if (rc) {
             pr_err("failed to request irq gpio, rc = %d\n", rc);
             goto err_irq;
@@ -486,13 +490,20 @@ int fp_parse_dts(struct fp_dev *fp_dev) {
 
 err_pwr:
     fp_cleanup_pwr_list(fp_dev);
+    if (0 == fp_dev->optical_irq_disable_flag && gpio_is_valid(fp_dev->irq_gpio)) {
+        gpio_free(fp_dev->irq_gpio);
+        fp_dev->irq_gpio = -EINVAL;
+    }
 err_irq:
-    fp_dev->gpiod_reset = gpio_to_desc(fp_dev->reset_gpio);
-    devm_gpiod_put(dev, fp_dev->gpiod_reset);
+    if (gpio_is_valid(fp_dev->reset_gpio)) {
+        gpio_free(fp_dev->reset_gpio);
+        fp_dev->reset_gpio = -EINVAL;
+    }
 err_reset:
-    if (0 == rc_intr3) {
-        fp_dev->gpiod_intr3 = gpio_to_desc(fp_dev->gpio_intr3);
-        devm_gpiod_put(dev, fp_dev->gpiod_reset);
+    if (0 == rc_intr3 && gpio_is_valid(fp_dev->gpio_intr3)) {
+        gpio_free(fp_dev->gpio_intr3);
+        fp_dev->gpio_intr3 = -EINVAL;
+        fp_dev->gpio_intr3_available = false;
     }
 err_intr3:
     return rc;
@@ -503,12 +514,19 @@ void fp_cleanup_device(struct fp_dev *fp_dev) {
     if (fp_dev->optical_irq_disable_flag == 0) {
         if (gpio_is_valid(fp_dev->irq_gpio)) {
             gpio_free(fp_dev->irq_gpio);
+            fp_dev->irq_gpio = -EINVAL;
             pr_info("remove irq_gpio success\n");
         }
     }
     if (gpio_is_valid(fp_dev->reset_gpio)) {
         gpio_free(fp_dev->reset_gpio);
+        fp_dev->reset_gpio = -EINVAL;
         pr_info("remove reset_gpio success\n");
+    }
+    if (fp_dev->gpio_intr3_available && gpio_is_valid(fp_dev->gpio_intr3)) {
+        gpio_free(fp_dev->gpio_intr3);
+        fp_dev->gpio_intr3 = -EINVAL;
+        fp_dev->gpio_intr3_available = false;
     }
 
     fp_cleanup_pwr_list(fp_dev);

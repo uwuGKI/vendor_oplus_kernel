@@ -1,3 +1,5 @@
+#include <linux/platform_device.h>
+#include <linux/pinctrl/consumer.h>
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (C) 2018-2020 Oplus. All rights reserved.
@@ -471,9 +473,9 @@ exit:
     return ret;
 }
 
-static int oplus_fp_common_remove(struct platform_device *pdev)
+static void oplus_fp_common_remove(struct platform_device *pdev)
 {
-    return FP_OK;
+    return;
 }
 
 static struct of_device_id oplus_fp_common_match_table[] = {

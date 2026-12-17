@@ -1,3 +1,4 @@
+#include <linux/pinctrl/consumer.h>
 #include <linux/i2c.h>
 #include <linux/init.h>
 #include <linux/module.h>
@@ -1066,8 +1067,7 @@ static int sc8547_irq_register(struct oplus_voocphy_manager *voocphy)
 	return 0;
 }
 
-static int sc8547_charger_probe(struct i2c_client *client,
-                                const struct i2c_device_id *id)
+static int sc8547_charger_probe(struct i2c_client *client)
 {
 	struct oplus_voocphy_manager *chip;
 	int ret;
@@ -1159,3 +1159,4 @@ oplus_chg_module_register(sc8547_subsys);
 
 MODULE_DESCRIPTION("SC SC8547 Charge Pump Driver");
 MODULE_LICENSE("GPL v2");
+MODULE_IMPORT_NS("DMA_BUF");

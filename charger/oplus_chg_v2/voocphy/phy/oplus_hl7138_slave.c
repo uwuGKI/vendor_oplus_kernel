@@ -1169,7 +1169,7 @@ static int hl7138_slave_parse_dt(struct oplus_voocphy_manager *chip)
 	return 0;
 }
 
-static int hl7138_slave_charger_probe(struct i2c_client *client, const struct i2c_device_id *id)
+static int hl7138_slave_charger_probe(struct i2c_client *client)
 {
 	struct hl7138_slave_device *device;
 	struct oplus_voocphy_manager *chip;
@@ -1310,3 +1310,5 @@ oplus_chg_module_register(hl7138_slave_subsys);
 
 MODULE_DESCRIPTION("Hl7138 Charge Pump Driver");
 MODULE_LICENSE("GPL v2");
+
+MODULE_IMPORT_NS("DMA_BUF");

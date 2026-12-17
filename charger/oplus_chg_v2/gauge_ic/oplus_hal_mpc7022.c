@@ -3881,3 +3881,5 @@ oplus_chg_module_register(mpc7022_driver);
 
 MODULE_DESCRIPTION("Driver for mpc7022 charger chip");
 MODULE_LICENSE("GPL v2");
+
+MODULE_IMPORT_NS("DMA_BUF");

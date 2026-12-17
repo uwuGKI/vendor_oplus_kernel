@@ -1746,7 +1746,7 @@ static int rk826_exit(struct oplus_chg_ic_dev *ic_dev)
 
 	chip = oplus_chg_ic_get_drvdata(ic_dev);
 	ic_dev->online = false;
-	wakeup_source_remove(rk826_update_wake_lock);
+	wakeup_source_unregister(rk826_update_wake_lock);
 #ifdef CONFIG_OPLUS_CHARGER_MTK
 #if GTP_SUPPORT_I2C_DMA
 	dma_free_coherent(chip->dev, GTP_DMA_MAX_TRANSACTION_LENGTH,
@@ -2246,3 +2246,5 @@ MODULE_DESCRIPTION("Driver for oplus vooc rk826 fast mcu");
 MODULE_LICENSE("GPL v2");
 
 #endif /*CONFIG_DISABLE_OPLUS_FUNCTION*/
+
+MODULE_IMPORT_NS("DMA_BUF");

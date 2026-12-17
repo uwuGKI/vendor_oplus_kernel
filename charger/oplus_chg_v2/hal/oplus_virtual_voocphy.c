@@ -1,3 +1,4 @@
+#include <linux/platform_device.h>
 #define pr_fmt(fmt) "[VIRTUAL_VOOCPHY]([%s][%d]): " fmt, __func__, __LINE__
 
 #include <linux/module.h>
